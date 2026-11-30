@@ -1240,6 +1240,7 @@ const Profile = (() => {
 
   /* ---------- Eigenes Profil: Foto und Text ---------- */
   let ownCity = '';
+  let ownBio = '';
   let ownAvatar = null; // Data-URL oder null
   let pendingAvatar; // undefined = unverändert, '' = entfernen, sonst neue Data-URL
   // Zeigt ein Profilbild, sonst den Anfangsbuchstaben
@@ -1280,6 +1281,8 @@ const Profile = (() => {
       const { data, error } = await sb.rpc('my_profile_text');
       if (error) throw error;
       $('profBio').value = (data && data.bio) || '';
+      ownBio = (data && data.bio) || '';
+      renderMeHead();
       ownCity = (data && data.city) || ''; // wird nicht mehr angezeigt oder bearbeitet, bleibt beim Speichern aber unverändert
       ownAvatar = (data && data.avatar) || null;
       paintOwnAvatars();
@@ -1360,6 +1363,8 @@ const Profile = (() => {
       const sb = Cloud.client();
       const { error } = await sb.rpc('update_my_profile', { p_bio: $('profBio').value, p_city: ownCity });
       if (error) throw error;
+      ownBio = $('profBio').value.trim();
+      renderMeHead();
       if (!$('pfCrop').hidden) pendingAvatar = cropResult();
       if (pendingAvatar !== undefined) {
         const r = await sb.rpc('set_my_avatar', { p_avatar: pendingAvatar });
@@ -1578,5 +1583,5 @@ const Profile = (() => {
     for (const rec of list) grid.append(feedCard(rec, urls, rec.outfit ? 'outfits' : shape));
   }
 
-  return { paintOwnAvatars, loadPeople, openPeople, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
+  return { paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
 })();

@@ -1029,6 +1029,22 @@ test('Teil bearbeiten am Handy: Foto scrollt mit, steht nur beim Radieren und Dr
   } finally { dlg.className = classes; }
 });
 
+test('Eigenes Profil: Beschreibung ist im Profilkopf sichtbar', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user;
+  const sb = { rpc: async (name) => name === 'my_profile_text' ? { data: { bio: 'Vintage-Fan' }, error: null } : { data: null, error: null } };
+  try {
+    C.client = () => sb;
+    C.user = () => ({ id: 'me', name: 'ich' });
+    d.getElementById('meProfile').click();
+    ok(await until(() => d.getElementById('meBio').textContent === 'Vintage-Fan'), 'Beschreibung fehlt im eigenen Profil');
+    eq(d.getElementById('meBio').hidden, false);
+  } finally {
+    if (d.getElementById('profileDialog').open) d.getElementById('profileDialog').close();
+    C.client = client;
+    C.user = user;
+  }
+});
+
 /* ---------- Lauf ---------- */
 (async () => {
   await ready;

@@ -1626,6 +1626,7 @@ body:not(.guest) .web-lang { display: none; }
   #meBar .me-info > strong + span, #publicView .me-info > strong + span { grid-area: 2 / 2; align-self: start; }
   #meBar .me-social, #publicView .me-social { grid-area: 3 / 1 / 4 / -1; margin-top: var(--s-3); }
   .me-social .linkish { white-space: nowrap; }
+  #meBar .me-info > .me-bio { grid-area: 4 / 1 / 5 / -1; }
   #publicView .me-info > .pub-bio { grid-area: 4 / 1 / 5 / -1; }
   #meBar #meProfile { grid-area: 1 / 3 / 3 / 4; }
   #meBar #menuBtn { grid-area: 1 / 4 / 3 / 5; }
