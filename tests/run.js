@@ -700,6 +700,7 @@ for (const [fn, args] of [
   ['my_threads', {}], ['my_follows', {}], ['my_followers', {}], ['my_username', {}], ['my_saves', {}], ['my_save_ids', {}], ['my_blocks', {}], ['my_interests', {}],
   ['is_admin', {}], ['has_role', { p_role: 'admin' }], ['admin_set_flex', { p_username: 'fxnnye', p_kind: 'item', p_id: 'x' }], ['admin_remove_flex', { p_entry: '00000000-0000-0000-0000-000000000000' }], ['answer_offer', { p_offer: '00000000-0000-0000-0000-000000000000', p_action: 'accept' }], ['admin_reports', {}], ['admin_errors', {}], ['admin_overview', {}], ['admin_members', {}], ['admin_set_ban', { p_username: 'x', p_ban: true }], ['admin_member_content', { p_username: 'x' }], ['admin_remove_content', { p_username: 'x', p_kind: 'items', p_id: 'x' }], ['admin_log_list', {}], ['admin_send_message', { p_username: 'x', p_text: 'x' }], ['admin_thread', { p_username: 'x' }], ['admin_member_id', { p_username: 'x' }], ['admin_delete_account', { p_username: 'x' }], ['admin_reports_for', { p_username: 'x' }], ['admin_legit_clear', { p_report: '00000000-0000-0000-0000-000000000000' }], ['admin_legit_clear_item', { p_username: 'x', p_id: 'x' }], ['admin_legit_list', {}], ['admin_legit_votes', { p_username: 'x', p_id: 'x' }], ['admin_legit_fake', { p_username: 'x', p_id: 'x' }], ['admin_listings', {}], ['admin_orders', {}], ['admin_open_transfers', {}], ['admin_order_chat', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_force_receipt', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_undo_sale', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_reviews', {}], ['admin_review_delete', { p_id: '00000000-0000-0000-0000-000000000000' }], ['admin_hidden_list', {}], ['admin_set_hidden', { p_username: 'x', p_kind: 'items', p_id: 'x', p_hidden: true }], ['admin_banned_list', {}], ['admin_flex_list', {}], ['admin_roles_list', {}], ['admin_set_role', { p_username: 'x', p_role: 'admin', p_grant: true }], ['delete_my_account', {}], ['my_profile_text', {}],
   ['update_my_profile', { p_bio: 'x', p_city: 'y' }], ['toggle_follow', { p_username: 'fxnnye' }], ['toggle_save', { p_username: 'fxnnye', p_item: 'x' }],
+  ['open_direct_chat', { p_username: 'fxnnye' }],
   ['send_interest', { p_to: 'fxnnye', p_kind: 'interest', p_record_id: 'x' }], ['report_user', { p_username: 'fxnnye', p_reason: 'spam' }],
   ['set_block', { p_username: 'fxnnye', p_block: true }], ['send_reply', { p_interest: '00000000-0000-0000-0000-000000000000', p_body: 'x' }],
   ['thread_offer', { p_thread: '00000000-0000-0000-0000-000000000000' }], ['mark_sold', { p_item: 'x' }], ['release_listing', { p_item: 'x' }], ['answer_offer', { p_offer: '00000000-0000-0000-0000-000000000000', p_action: 'accept' }], ['item_vis', { p_id: 'x' }], ['item_price', { p_id: 'x' }], ['apply_row', { p_user: '00000000-0000-0000-0000-000000000000', p_kind: 'items', p_id: 'x', d: {}, p_updated: '2026-01-01T00:00:00Z' }],
@@ -932,6 +933,110 @@ test('Fremde Teile sehen überall wie im Feed aus, Kauf-Knöpfe stehen unten fes
     w.location.hash = ''; await wait();
     eq(w.getComputedStyle(bar).display, 'none');
   } finally { w.location.hash = ''; await wait(); C.client = client; C.user = user; W('showView')(view); }
+});
+
+test('Folgen-Knopf: Button ist rot und Counts werden aktualisiert', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user;
+  const profile = { username: 'mara', items: [], outfits: [], showcase: [], followers: 0 };
+  let followed = false;
+  const sb = {
+    rpc: async (name) => {
+      if (name === 'public_profile') return { data: profile, error: null };
+      if (name === 'toggle_follow') { followed = !followed; return { data: followed, error: null }; }
+      if (name === 'profile_people') return { data: { followers: followed ? ['ich'] : [], following: [] }, error: null };
+      return { data: [], error: null };
+    },
+  };
+  const expected = d.createElement('span');
+  expected.style.backgroundColor = 'var(--red)';
+  expected.style.color = '#fff';
+  d.body.append(expected);
+  const wait = () => new Promise((r) => setTimeout(r, 700));
+  try {
+    C.client = () => sb;
+    C.user = () => ({ id: 'me', name: 'ich' });
+    await W('Profile').loadPeople('following', d.createElement('div'));
+    w.location.hash = '#/u/mara';
+    ok(await until(() => d.querySelector('#publicView .follow-btn')), 'Folgen-Knopf fehlt');
+    const btn = d.querySelector('#publicView .follow-btn');
+    eq(btn.textContent, 'Folgen');
+    eq([w.getComputedStyle(btn).backgroundColor, w.getComputedStyle(btn).color], [w.getComputedStyle(expected).backgroundColor, w.getComputedStyle(expected).color], 'Knopf ist nicht rot mit weißer Schrift');
+    btn.click();
+    ok(await until(() => btn.classList.contains('on')), 'Folgen-Status wurde nicht übernommen');
+    eq(btn.textContent, 'Du folgst');
+    ok(await until(() => d.querySelector('#publicView .me-social button').textContent === '1 Follower'), 'Follower-Zahl wurde nicht aktualisiert');
+    eq(d.getElementById('meFollowing').textContent, '1 Folge ich');
+  } finally {
+    w.location.hash = '';
+    await wait();
+    expected.remove();
+    C.client = client;
+    C.user = user;
+  }
+});
+
+test('Nachricht-Button öffnet den Direktchat mit dem Profil', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
+  const calls = [];
+  const sb = {
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (name === 'public_profile') return { data: { username: 'mara', items: [], outfits: [], showcase: [], followers: 0 }, error: null };
+      if (name === 'profile_people') return { data: { followers: [], following: [] }, error: null };
+      if (name === 'open_direct_chat') return { data: 'direct-thread-id', error: null };
+      if (name === 'thread_messages') return { data: [], error: null };
+      if (name === 'thread_offer') return { data: null, error: null };
+      return { data: [], error: null };
+    },
+  };
+  const wait = () => new Promise((r) => setTimeout(r, 700));
+  try {
+    C.client = () => sb;
+    C.user = () => ({ id: 'me', name: 'ich' });
+    await W('Profile').loadPeople('following', d.createElement('div'));
+    w.location.hash = '#/u/mara';
+    ok(await until(() => d.querySelector('#publicView .message-btn')), 'Nachricht-Button fehlt');
+    d.querySelector('#publicView .message-btn').click();
+    ok(await until(() => !d.getElementById('threadPane').hidden), 'Direktchat wurde nicht geöffnet');
+    ok(calls.some(([name, args]) => name === 'open_direct_chat' && args.p_username === 'mara'), 'Direktchat wurde nicht angefordert');
+    ok(d.getElementById('threadWho').textContent.includes('mara'), 'Chatpartner fehlt im Chatkopf');
+    eq(d.getElementById('threadItemBox').hidden, true);
+  } finally {
+    w.location.hash = '';
+    W('Profile').leaveThread();
+    C.client = client;
+    C.user = user;
+    W('showView')(view);
+    await wait();
+  }
+});
+
+test('Nachricht öffnet eine vorhandene Unterhaltung desselben Accounts', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
+  const existing = { id: 'existing-thread', other: 'mara', kind: 'interest', mine: true, record_id: 'item-1', record_name: 'Jacke' };
+  const calls = [];
+  const sb = {
+    rpc: async (name) => {
+      calls.push(name);
+      if (name === 'my_threads') return { data: [existing], error: null };
+      if (name === 'thread_messages') return { data: [], error: null };
+      if (name === 'thread_offer') return { data: null, error: null };
+      return { data: [], error: null };
+    },
+  };
+  try {
+    C.client = () => sb;
+    C.user = () => ({ id: 'me', name: 'ich' });
+    await W('Profile').openUserChat('mara');
+    ok(d.getElementById('threadWho').textContent.includes('mara'), 'Chatpartner fehlt im Chatkopf');
+    eq(d.getElementById('threadItem').textContent, 'Jacke');
+    ok(!calls.includes('open_direct_chat'), 'Es wurde unnötig ein neuer Direktchat angelegt');
+  } finally {
+    W('Profile').leaveThread();
+    C.client = client;
+    C.user = user;
+    W('showView')(view);
+  }
 });
 
 test('Nachrichtenliste: Person links, heute/gestern, Teil rechts, JAWNZ ohne leeres Kästchen', async () => {
