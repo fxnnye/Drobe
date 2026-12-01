@@ -9,7 +9,7 @@ const Cloud = (() => {
   const isPseudo = (m) => String(m || '').toLowerCase().endsWith('@' + MAIL_DOMAIN);
   const KINDS = ['items', 'outfits'];
   const imgKey = (kind) => (kind === 'outfits' ? 'thumb' : 'blob');
-  const LOCAL_ONLY = ['blob', 'thumb', 'source', 'tb', '_fp', '_sfp', '_tfp', '_tbfp'];
+  const LOCAL_ONLY = ['blob', 'thumb', 'source', 'extras', 'tb', '_fp', '_sfp', '_xfp', '_tfp', '_tbfp'];
   // Kleine Vorschau (max. 500 px, WebP 0,78, Seitenverhältnis bleibt, nie hochskaliert; WebP behält die Transparenz der Freisteller) für Raster, Feed und Suche,
   // damit nicht jedes Mal das große Bild geladen wird. Liegt als „…-t“ neben dem Vollbild; fehlt sie (alte Teile), zeigt die App das Vollbild.
   const thumbPath = (kind, id) => `${user.id}/${kind}-${id}-t`;
@@ -21,16 +21,17 @@ const Cloud = (() => {
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      return await canvasBlob(c, 'image/webp', 0.78);
+      return await encodeSmall(c, 0.78);
     } finally { URL.revokeObjectURL(url); }
   }
   async function pushThumb(kind, id, blob) {
     const t = await makeThumb(blob);
     if (!t) return false;
-    const { error } = await sb.storage.from('images').upload(thumbPath(kind, id), t, { upsert: true, contentType: 'image/webp' });
+    const { error } = await sb.storage.from('images').upload(thumbPath(kind, id), t, { upsert: true, contentType: t.type || 'image/png' });
     return !error;
   }
   const srcPath = (kind, id) => `${user.id}/${kind}-${id}-src`; // Ausgangsfoto zum Zurückholen von Hintergrund
+  const extraPath = (kind, id, n) => `${user.id}/${kind}-${id}-p${n}`; // weitere Fotos, ab 1 gezählt
 
   let sb = null;
   let user = null; // { id, name }
@@ -72,14 +73,28 @@ const Cloud = (() => {
       if (error) throw error;
     }
     if (!sblob && rec._sfp) await sb.storage.from('images').remove([srcPath(kind, id)]); // Ausgangsfoto wurde entfernt
+    // Weitere Fotos: nur geänderte hochladen. Fehlt `extras` ganz (nie geladen), bleibt der Stand im Konto, wie er ist.
+    const extras = Array.isArray(rec.extras) ? rec.extras : null;
+    const xfp = extras ? extras.map((b) => String(b.size)) : [];
+    const had = rec._xfp || [];
+    for (let i = 0; i < xfp.length; i++) {
+      if (had[i] === xfp[i]) continue;
+      const { error } = await sb.storage.from('images').upload(extraPath(kind, id, i + 1), extras[i], { upsert: true, contentType: extras[i].type || 'image/png' });
+      if (error) throw error;
+    }
     const data = {};
     for (const k of Object.keys(rec)) if (!LOCAL_ONLY.includes(k)) data[k] = rec[k];
     data.fp = fp;
     if (sfp) data.sfp = sfp;
+    if (extras) data.photos = xfp;
     data.updated = rec.updated || rec.created || Date.now();
     const { error } = await sb.rpc('sync_push', { p_kind: kind, p_id: id, p_data: data });
     if (error) throw error;
-    if ((blob && rec._fp !== fp) || (sblob && rec._sfp !== sfp) || (!sblob && rec._sfp)) {
+    const xChanged = !!extras && had.join() !== xfp.join();
+    if (extras && had.length > xfp.length) { // entfernte Fotos erst löschen, wenn der neue Stand gespeichert ist
+      await sb.storage.from('images').remove(had.slice(xfp.length).map((_, i) => extraPath(kind, id, xfp.length + i + 1)));
+    }
+    if ((blob && rec._fp !== fp) || (sblob && rec._sfp !== sfp) || (!sblob && rec._sfp) || xChanged) {
       // Merken, was schon oben liegt, ohne eine neuere Bearbeitung zu überschreiben
       await tx(kind, 'readwrite', (o) => {
         const r = o.get(id);
@@ -89,6 +104,7 @@ const Cloud = (() => {
           if (cur[imgKey(kind)] && String(cur[imgKey(kind)].size) === fp) { cur._fp = fp; if (thumbDone === fp) cur._tfp = fp; }
           if (cur.source && String(cur.source.size) === sfp) cur._sfp = sfp;
           if (!cur.source) delete cur._sfp;
+          if (extras && Array.isArray(cur.extras) && cur.extras.map((b) => String(b.size)).join() === xfp.join()) cur._xfp = xfp;
           o.put(cur);
         };
       });
@@ -99,7 +115,8 @@ const Cloud = (() => {
     // Der Eintrag bleibt als „gelöscht“ stehen, damit andere Geräte das Löschen mitbekommen
     const { error } = await sb.rpc('sync_push', { p_kind: kind, p_id: id, p_data: { deleted: true, updated: Date.now() } });
     if (error) throw error;
-    await sb.storage.from('images').remove([`${user.id}/${kind}-${id}`, srcPath(kind, id), thumbPath(kind, id)]);
+    const more = kind === 'items' ? Array.from({ length: MAX_EXTRAS }, (_, i) => extraPath(kind, id, i + 1)) : [];
+    await sb.storage.from('images').remove([`${user.id}/${kind}-${id}`, srcPath(kind, id), thumbPath(kind, id), ...more]);
   }
 
   let running = false, again = false;
@@ -142,7 +159,9 @@ const Cloud = (() => {
         if (l && (l.updated || 0) <= d.updated) { await rawDel(row.kind, row.id); changed = true; }
         continue;
       }
-      if (!l || (l.updated || 0) < d.updated) {
+      // Weitere Fotos, die dieses Gerät noch nie geladen hat (z. B. mit einer älteren App abgeglichen)
+      const noExtras = l && Array.isArray(d.photos) && d.photos.length && !l.extras && (l.updated || 0) === d.updated;
+      if (!l || (l.updated || 0) < d.updated || noExtras) {
         let blob = null;
         for (let t = 0; t < 3 && !blob; t++) { // kurzer Netzfehler: noch zweimal versuchen
           if (t) await new Promise((r) => setTimeout(r, 700 * t));
@@ -157,6 +176,18 @@ const Cloud = (() => {
           if (sblob) { rec.source = sblob; rec._sfp = d.sfp; }
         }
         delete rec.sfp;
+        if (Array.isArray(d.photos)) {
+          const extras = [];
+          for (let i = 0; i < Math.min(d.photos.length, MAX_EXTRAS); i++) {
+            const have = l && l.extras && l.extras[i];
+            if (have && String(have.size) === d.photos[i]) { extras.push(have); continue; }
+            const { data: x } = await sb.storage.from('images').download(extraPath(row.kind, row.id, i + 1));
+            if (x && x.size) extras.push(x); else break;
+          }
+          if (extras.length < Math.min(d.photos.length, MAX_EXTRAS)) { failedDl++; continue; } // später noch einmal, sonst gingen Fotos verloren
+          rec.extras = extras; rec._xfp = d.photos;
+        }
+        delete rec.photos;
         await rawPut(row.kind, rec);
         changed = true;
       } else if ((l.updated || 0) > d.updated) {
@@ -183,7 +214,14 @@ const Cloud = (() => {
           const res = await sb.storage.from('images').download(t.path);
           if (res.error || !res.data) continue; // später nochmal
           const rec = { ...(t.data || {}), id: t.id, blob: res.data, vis: 'public', created: Date.now(), bought: Date.now() };
-          delete rec.price; delete rec.note;
+          delete rec.price; delete rec.note; delete rec.photos; delete rec.extras;
+          const extras = [];
+          for (let n = 1; n <= MAX_EXTRAS; n++) { // weitere Fotos mitnehmen, solange es welche gibt
+            const { data: x } = await sb.storage.from('images').download(`${t.path}-p${n}`);
+            if (!x || !x.size) break;
+            extras.push(x);
+          }
+          if (extras.length) rec.extras = extras;
           await dbPut('items', rec);
           added++;
         }

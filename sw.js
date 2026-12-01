@@ -1,6 +1,6 @@
 // Offline-Cache, 1500 Byte
-const CACHE = 'drobe-v381', KI = 'jawnz-ki';
-const JS = ['colors','begriffe','profile','cloud','schatten','core','details','imaging','feed','closet','search','upload','item','outfits','saved','settings','start','errors','i18n'].map((n) => n + '.js');
+const CACHE = 'drobe-v398', KI = 'jawnz-ki';
+const JS = ['colors','begriffe','profile','cloud','schatten','core','details','comments','imaging','feed','closet','search','upload','item','outfits','saved','settings','start','errors','i18n'].map((n) => n + '.js');
 const FILES = ['./', 'index.html', 'hilfe.html', 'style.css', ...JS, 'vendor/supabase.js', 'manifest.webmanifest',
   ...['icon-192','icon-512','icon-maskable-512','apple-touch-icon','favicon-32'].map((n) => `icons/${n}.png`)];
 const on = (t, f) => self.addEventListener(t, f);
@@ -16,11 +16,11 @@ on('fetch', (e) => {
     if (res.ok) caches.open(name).then((c) => c.put(req, copy)).catch(() => {});
     return res;
   };
-  // KI nur einmal
+  // KI 1x
   if (/staticimgly\.com$|cdn\.jsdelivr\.net$/.test(url.host))
     e.respondWith(hit().then((h) => h || fetch(req).then(keep(KI))));
   else if (url.origin === location.origin)
     e.respondWith(fetch(req, { cache: 'no-cache' }).then(keep(CACHE))
       .catch(() => hit().then((h) => h || caches.match('index.html'))));
 });
-//------
+//---

@@ -23,7 +23,8 @@ function gridUrl(it) {
 }
 async function tbWork() {
   while (tbQueue.length) {
-    const it = items.find((x) => x.id === tbQueue.shift());
+    const id = tbQueue.shift(); // vorher herausnehmen: bei leerem Schrank liefe die Schleife sonst endlos
+    const it = items.find((x) => x.id === id);
     if (!it || !it.blob || (it.tb && it._tbfp === tbFp(it))) continue;
     const fp = tbFp(it);
     try {
@@ -35,7 +36,7 @@ async function tbWork() {
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        small = await canvasBlob(c, 'image/webp', 0.78);
+        small = await encodeSmall(c, 0.78);
         c.width = c.height = 0;
       } finally { URL.revokeObjectURL(src); }
       if (!small || fp !== tbFp(it)) continue;
@@ -104,7 +105,7 @@ function renderCloset() {
     card.addEventListener('contextmenu', (e) => e.preventDefault());
     card.onclick = () => {
       if (Date.now() - closetLpAt < 600) return; // Klick direkt nach dem langen Drücken ignorieren
-      if (!closetSel) return openItemDialog(it);
+      if (!closetSel) return typeof Profile !== 'undefined' ? Profile.showOwnItem(it) : openItemDialog(it);
       const on = !closetSel.has(it.id);
       if (on) closetSel.add(it.id); else closetSel.delete(it.id);
       card.classList.toggle('selected', on);

@@ -1,0 +1,158 @@
+// Kommentare unter einem Teil (Server: Migration 0065). Fehlt sie oder ist man offline, bleibt der Bereich einfach weg.
+const COMMENTS_SHOWN = 3;
+// „gerade eben“, „5 Min.“, „3 Std.“, danach das Datum
+function commentTime(t, now = Date.now()) {
+  const min = Math.floor((now - new Date(t).getTime()) / 60000);
+  if (min < 1) return 'gerade eben';
+  if (min < 60) return min + ' Min.';
+  if (min < 24 * 60) return Math.floor(min / 60) + ' Std.';
+  const d = new Date(t);
+  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: '2-digit' }) });
+}
+// Adresse zum Weiterschicken: in der iPhone-App läuft die Seite unter einer internen Adresse, dort zählt jawnz.de
+function shareBase(loc = location, app = !!window.Capacitor) {
+  return !app && /^https?:$/.test(loc.protocol) ? loc.origin + loc.pathname : 'https://jawnz.de/';
+}
+async function shareLink(url) {
+  if (navigator.share) {
+    try { await navigator.share({ url }); return; } catch (e) { if (e.name === 'AbortError') return; /* sonst kopieren */ }
+  }
+  try { await navigator.clipboard.writeText(url); toast('Link kopiert'); }
+  catch (e) { askConfirm(url, 'OK', true); } // Kopieren gesperrt: Link zum Abschreiben zeigen
+}
+// Fenster hinter den drei Punkten: nur die Knöpfe, für die es eine Aktion gibt
+function openCommentMenu(actions) {
+  const d = $('commentMenu');
+  for (const [btn, fn] of [['cmShare', actions.share], ['cmReport', actions.report], ['cmDelete', actions.remove]]) {
+    $(btn).hidden = !fn;
+    $(btn).onclick = fn ? () => { d.close(); fn(); } : null;
+  }
+  $('cmCancel').onclick = () => d.close();
+  d.showModal();
+}
+// focus: Nummer eines Kommentars aus einem geteilten Link, er wird gezeigt und hervorgehoben
+function commentsBox(owner, id, focus) {
+  const make = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text; // immer textContent: Texte anderer sind nie HTML
+    return e;
+  };
+  const button = (cls, text, onclick) => { const b = make('button', cls, text); b.type = 'button'; b.onclick = onclick; return b; };
+  const raw = (node) => { node.setAttribute('data-no-i18n', ''); return node; }; // Namen und Texte von Leuten nie übersetzen
+  const box = make('div', 'comments');
+  box.hidden = true;
+  const sb = Cloud.client();
+  if (!sb || !navigator.onLine) return box;
+
+  const head = make('h3', null, 'Kommentare');
+  const count = make('span', 'com-count muted');
+  head.append(count);
+  const more = button('linkish com-all', '', () => { all = true; paint(); });
+  const list = make('ul', 'com-list');
+  const empty = make('p', 'com-empty muted small', 'Noch keine Kommentare.');
+
+  const form = make('div', 'com-form'); // kein <form>: das Fenster „Teil“ ist selbst schon eines
+  const input = make('input');
+  input.type = 'text'; input.maxLength = 500; input.autocomplete = 'off'; input.enterKeyHint = 'send';
+  input.placeholder = 'Kommentar schreiben …'; input.setAttribute('aria-label', 'Kommentar schreiben …');
+  const send = button('btn primary com-send', 'Senden', () => submit());
+  send.disabled = true;
+  form.append(input, send);
+  const login = button('btn full com-login', 'Anmelden, um zu kommentieren', () => { box.closest('dialog')?.close(); Cloud.showAuth(false); });
+  box.append(head, more, list, empty, form, login);
+
+  let data = null, all = false, busy = false;
+  const hidden = new Set(); // gerade gemeldete Kommentare sieht man nicht mehr
+  const fail = (e) => { console.error(e); toast((e && e.message) || 'Das hat nicht geklappt.'); };
+  const open = (name) => { box.closest('dialog')?.close(); location.hash = '#/u/' + name; };
+
+  function row(c) {
+    const li = make('li', 'com');
+    li.dataset.id = c.id;
+    const face = button('com-face', null, () => open(c.user));
+    face.setAttribute('aria-label', c.user); face.setAttribute('data-no-i18n', '');
+    face.append(Profile.avatarFor(c.user));
+    const main = make('div', 'com-main');
+    const text = make('p', 'com-text');
+    text.append(raw(button('com-user', c.user, () => open(c.user))), ' ', raw(make('span', null, c.body)));
+    const meta = make('div', 'com-meta');
+    meta.append(make('span', 'muted', commentTime(c.at)));
+    const me = Cloud.user();
+    if (!c.mine && data.open) {
+      meta.append(button('com-action', 'Antworten', () => {
+        if (!Cloud.user()) return Cloud.showAuth(false);
+        input.value = '@' + c.user + ' ' + input.value.replace(/^\s*(@\S+\s*)?/, '');
+        send.disabled = false;
+        input.focus();
+      }));
+    }
+    const actions = {
+      share: data.open ? () => shareLink(shareBase() + '#/i/' + owner + '/' + id + '/k/' + c.id) : null,
+      report: me && !c.mine ? () => Profile.reportComment(c.user, { id: c.id, body: c.body, done: () => { hidden.add(c.id); paint(); } }) : null,
+      remove: c.can_delete ? () => remove(c) : null,
+    };
+    if (actions.share || actions.report || actions.remove) {
+      const dots = button('com-more', '•••', () => openCommentMenu(actions));
+      dots.setAttribute('aria-label', 'Mehr');
+      meta.append(dots);
+    }
+    main.append(text, meta);
+    li.append(face, main);
+    return li;
+  }
+  function paint() {
+    const shown = data.list.filter((c) => !hidden.has(c.id));
+    const total = Math.max(0, data.total - hidden.size);
+    box.hidden = !data.open && !shown.length; // privates Teil ohne Kommentare: nichts zeigen
+    count.textContent = total ? ' · ' + total : '';
+    more.hidden = all || shown.length <= COMMENTS_SHOWN;
+    more.textContent = 'Alle ' + total + ' Kommentare ansehen';
+    list.replaceChildren(...(all ? shown : shown.slice(-COMMENTS_SHOWN)).map(row));
+    empty.hidden = shown.length > 0;
+    form.hidden = !data.open || !Cloud.user();
+    login.hidden = !data.open || !!Cloud.user();
+  }
+  async function load() {
+    const r = await sb.rpc('item_comments', { p_username: owner, p_id: id });
+    if (r.error) throw r.error;
+    if (!r.data || !Array.isArray(r.data.list)) { box.hidden = true; return; }
+    data = r.data;
+    paint();
+    if (focus) { showFocus(focus); focus = null; }
+  }
+  function showFocus(cid) {
+    if (!data.list.some((c) => c.id === cid)) return toast('Diesen Kommentar gibt es nicht mehr.');
+    all = true;
+    paint();
+    const li = [...list.children].find((x) => x.dataset.id === cid);
+    li.classList.add('com-focus');
+    setTimeout(() => li.scrollIntoView({ block: 'center' }), 400); // erst wenn die Seite steht
+  }
+  async function remove(c) {
+    if (!(await askConfirm('Kommentar löschen?'))) return;
+    try {
+      const r = await sb.rpc('delete_item_comment', { p_comment: c.id });
+      if (r.error) throw r.error;
+      await load();
+    } catch (e) { fail(e); }
+  }
+  input.oninput = () => { send.disabled = busy || !input.value.trim(); };
+  input.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); } };
+  async function submit() {
+    const text = input.value.trim();
+    if (!text || busy) return;
+    busy = true; send.disabled = true;
+    try {
+      const r = await sb.rpc('add_item_comment', { p_username: owner, p_id: id, p_body: text });
+      if (r.error) throw r.error;
+      input.value = '';
+      if (r.data && Array.isArray(r.data.list)) { data = r.data; paint(); }
+      input.blur(); // Tastatur zu, damit man den Kommentar sieht
+    } catch (err) { fail(err); }
+    busy = false; input.oninput();
+  }
+
+  load().catch((e) => console.warn('Kommentare nicht geladen', e));
+  return box;
+}

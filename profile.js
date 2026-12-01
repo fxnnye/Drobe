@@ -4,11 +4,14 @@
 const Profile = (() => {
   const SHOWCASE_MAX = 6;
   const parseHash = () => { const m = /^#\/u\/([a-z0-9._-]{3,20})$/i.exec(location.hash); return m ? m[1].toLowerCase() : null; };
-  const parseItemHash = () => { const m = /^#\/i\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2] } : null; };
+  const parseItemHash = () => { const m = /^#\/i\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})(?:\/k\/([A-Za-z0-9-]{1,40}))?$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2], comment: m[3] } : null; }; // „/k/…“: Link auf einen Kommentar
   const parseOutfitHash = () => { const m = /^#\/o\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2] } : null; };
+  const parseBrandHash = () => { const m = /^#\/m\/([^/]{1,200})$/.exec(location.hash); try { return m ? decodeURIComponent(m[1]).trim().slice(0, 40) || null : null; } catch (e) { return null; } };
+  const parseMineHash = () => { const m = /^#\/t\/([A-Za-z0-9_-]{1,40})$/.exec(location.hash); return m ? m[1] : null; }; // eigenes Teil (nur Handy)
+  const brandLink = (name) => '#/m/' + encodeURIComponent(name);
   const outfitLink = (name, id) => '#/o/' + name + '/' + id;
   const itemLink = (name, id) => '#/i/' + name + '/' + id;
-  const profileLink = (name) => location.origin + location.pathname + '#/u/' + name;
+  const profileLink = (name) => shareBase() + '#/u/' + name;
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -88,6 +91,17 @@ const Profile = (() => {
     const rest = uniq.filter((x) => !out[x]);
     if (rest.length) Object.assign(out, await signedUrls(sb, rest));
     return out;
+  }
+  // Weitere Fotos eines Teils („…-p1“ bis „…-p7“): es zeigt sich nur, wofür der Speicher einen Link ausstellt, also was es gibt und was man sehen darf
+  async function extraUrls(sb, path) {
+    try {
+      const paths = Array.from({ length: MAX_EXTRAS }, (_, i) => `${path}-p${i + 1}`);
+      const { data } = await sb.storage.from('images').createSignedUrls(paths, 3600);
+      const by = new Map((data || []).filter((r) => r.signedUrl).map((r) => [r.path, r.signedUrl]));
+      const out = [];
+      for (const p of paths) { if (!by.has(p)) break; out.push(by.get(p)); }
+      return out;
+    } catch (e) { return []; }
   }
   const money = (n) => Number(n).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
   const raw = (node) => { node.setAttribute('data-no-i18n', ''); return node; }; // Namen und Texte von Leuten nie übersetzen
@@ -367,7 +381,7 @@ const Profile = (() => {
     if (data.items.length) {
       const grid = el('div', 'grid outfit-items');
       for (const it of data.items) {
-        if (data.local) { const rec = itemById(it.id); grid.append(card({ ...it, vis: null }, urls, () => openItemDialog(rec))); continue; }
+        if (data.local) { const rec = itemById(it.id); grid.append(card({ ...it, vis: null }, urls, () => showOwnItem(rec))); continue; }
         grid.append(card(it, urls, () => { location.hash = itemLink(data.username, it.id); }));
       }
       info.append(grid);
@@ -511,7 +525,8 @@ const Profile = (() => {
     else { buyBar.slot.append(buyBar.node); $('buyBar').replaceChildren(); }
   }
   phoneWidth.addEventListener('change', placeBuy);
-  async function renderItem(name, id) {
+  phoneWidth.addEventListener('change', () => { const brand = parseBrandHash(); if (brand) renderBrand(brand); }); // Handy und Computer sind verschieden aufgebaut
+  async function renderItem(name, id, comment) {
     const box = $('publicView');
     box.replaceChildren();
     const same = () => { const h = parseItemHash(); return h && h.name === name && h.id === id; };
@@ -521,7 +536,7 @@ const Profile = (() => {
     box.append(back);
     message(box, 'Lade …', { loading: true });
     const sb = Cloud.client();
-    if (!sb || !navigator.onLine) return message(box, 'Zum Ansehen brauchst du eine Internetverbindung.', { retry: () => renderItem(name, id) });
+    if (!sb || !navigator.onLine) return message(box, 'Zum Ansehen brauchst du eine Internetverbindung.', { retry: () => renderItem(name, id, comment) });
     let data, urls = {};
     try {
       const res = await sb.rpc('public_profile', { p_username: name });
@@ -531,7 +546,7 @@ const Profile = (() => {
       if (data) urls = await signedUrls(sb, data.items.map((r) => r.path));
     } catch (e) {
       console.error(e);
-      if (same()) message(box, 'Das Teil konnte nicht geladen werden.', { retry: () => renderItem(name, id) });
+      if (same()) message(box, 'Das Teil konnte nicht geladen werden.', { retry: () => renderItem(name, id, comment) });
       return;
     }
     if (!same()) return;
@@ -555,12 +570,18 @@ const Profile = (() => {
     info.append(pickBadge);
     const sub = subLine('p', 'item-sub muted', [[it.brand, true], [it.size, true], [it.cond]]);
     if (sub) info.append(sub);
+    if (sub && it.brand) { // Marke antippen: alle Teile dieser Marke
+      const b = el('button', 'brand-link', it.brand);
+      b.type = 'button';
+      b.onclick = () => openBrand(it.brand);
+      sub.firstChild.replaceChildren(b);
+    }
     if (it.vis === 'sale' && it.price != null) info.append(el('p', 'item-price', money(it.price)));
     let goBtn = null;
     buyBar = null;
-    if (!own) { // „Merken“ und „Kaufanfrage senden“ (bei jedem fremden Teil, auch wenn es nur gezeigt und nicht angeboten wird): am Handy fest am unteren Rand
+    if (!own) { // „Merken“ und darunter bzw. daneben: bei Teilen „Zum Verkauf“ die Kaufanfrage, sonst nur eine Nachricht. Am Handy fest am unteren Rand
       const buy = el('div', 'item-buy');
-      goBtn = el('button', 'btn primary full', 'Kaufanfrage senden');
+      goBtn = el('button', 'btn primary full', it.vis === 'sale' ? 'Kaufanfrage senden' : 'Nachricht schicken');
       goBtn.type = 'button';
       goBtn.onclick = me ? () => askInterest('interest', data.username, it) : askLogin;
       buy.append(saveBtn(it, data.username, 'full'), goBtn);
@@ -625,13 +646,90 @@ const Profile = (() => {
       rp.onclick = me ? () => askReport(data.username, it) : askLogin;
       info.append(rp);
     }
+    info.append(commentsBox(data.username, id, comment)); // ganz unten, nach „Melden“ (das gehört zum Teil)
     page.append(photo, info);
     box.append(page);
+    extraUrls(sb, it.path).then((more) => { if (more.length && same() && photo.isConnected) photoGallery(photo, more, it.name); });
 
     const more = data.items.filter((x) => x.id !== id).slice(0, 6);
     if (more.length) {
       box.append(section('Mehr von ' + data.username, more.map((x) => feedCard({ ...x, username: data.username }, urls, 'items', { owner: false }))));
     }
+  }
+
+  /* ---------- Eigenes Teil am Handy (#/t/<id>): aufgebaut wie die Teil-Seite anderer, unten „Bearbeiten“ ---------- */
+  let ownPhotoUrls = []; // Adressen der weiteren Fotos, beim nächsten Aufbau wieder freigeben
+  // Antippen eines eigenen Teils: am Handy als Seite, am Computer wie bisher im Fenster
+  function showOwnItem(it) {
+    if (!phoneWidth.matches) return openItemDialog(it);
+    location.hash = '#/t/' + it.id;
+  }
+  function renderOwnItem(id) {
+    const box = $('publicView');
+    box.replaceChildren();
+    ownPhotoUrls.forEach((u) => URL.revokeObjectURL(u));
+    ownPhotoUrls = [];
+    const back = el('button', 'btn pub-back back-btn', 'Zurück');
+    back.type = 'button';
+    back.onclick = () => { if (history.length > 1) history.back(); else leave(); };
+    box.append(back);
+    buyBar = null;
+    const it = itemById(id);
+    if (!it) return message(box, 'Dieses Teil ist nicht mehr verfügbar.');
+
+    const page = el('div', 'item-page');
+    const photo = el('div', 'item-photo');
+    const img = el('img');
+    img.alt = it.name || ''; img.dataset.cat = it.category || ''; img.src = urlFor(it);
+    photo.append(img);
+    const info = el('div', 'item-info');
+    info.append(it.name ? raw(el('h2', 'item-name', it.name)) : el('h2', 'item-name', 'Teil'));
+    const sub = subLine('p', 'item-sub muted', [[it.brand, true], [it.size, true], [it.cond]]);
+    if (sub) info.append(sub);
+    if (sub && it.brand) { // Marke antippen: alle Teile dieser Marke
+      const b = el('button', 'brand-link', it.brand);
+      b.type = 'button';
+      b.onclick = () => openBrand(it.brand);
+      sub.firstChild.replaceChildren(b);
+    }
+    if (it.price != null) info.append(el('p', 'item-price', money(it.price)));
+    const bar = el('div', 'item-buy');
+    const edit = el('button', 'btn primary full', 'Bearbeiten');
+    edit.type = 'button';
+    edit.onclick = () => { openItemDialog(it); $('itEditStart').click(); };
+    bar.append(edit);
+    const slot = el('div', 'item-buy-slot');
+    info.append(slot);
+    page.dataset.buy = '1';
+    buyBar = { node: bar, slot };
+    placeBuy();
+
+    const facts = el('dl', 'item-facts');
+    for (const [k, v, own] of [['Farbe', it.color], ['Kategorie', it.category], ['Seltenheit', it.rarity && it.rarity !== 'Alltag' ? it.rarity : ''], ['Artikelnummer', it.sku, true], ['Sichtbarkeit', VIS.items[visOf(it)]]]) {
+      if (!v) continue;
+      const row = el('div', 'item-fact');
+      row.append(el('dt', null, k), own ? raw(el('dd', null, v)) : el('dd', null, v));
+      facts.append(row);
+    }
+    info.append(facts);
+    if (it.note) info.append(noteBlock(it.note));
+    if (Array.isArray(it.history) && it.history.length) info.append(ownHistory(it));
+    const me = Cloud.user();
+    if (me) info.append(commentsBox(me.name, it.id)); // ganz unten, wie bei anderen
+    page.append(photo, info);
+    box.append(page);
+    if (it.extras && it.extras.length) {
+      ownPhotoUrls = it.extras.map((b) => URL.createObjectURL(b));
+      photoGallery(photo, ownPhotoUrls, it.name);
+    }
+  }
+  // Nach Speichern oder Löschen: offene Seite neu aufbauen; ist das Teil weg, geht es zurück
+  function refreshOwnItem() {
+    const id = parseMineHash();
+    if (!id) return;
+    if (itemById(id)) renderOwnItem(id);
+    else if (history.length > 1) history.back();
+    else leave();
   }
 
   /* ---------- Bewertungen (nach einem erfolgreichen Kauf) ---------- */
@@ -783,7 +881,8 @@ const Profile = (() => {
     box.replaceChildren();
     const ph = el('div', 'item-photo');
     box.append(ph);
-    box.append(el('h3', 'item-name', [it.brand, it.name].filter(Boolean).join(' ') || 'Teil'));
+    const twice = it.brand && it.name && it.name.toLowerCase().startsWith(it.brand.toLowerCase()); // „Supreme Supreme …“ vermeiden
+    box.append(el('h3', 'item-name', [twice ? '' : it.brand, it.name].filter(Boolean).join(' ') || 'Teil'));
     if (it.amount != null) box.append(el('p', 'item-price', money(it.amount)));
     const facts = el('dl', 'item-facts');
     for (const [k, v] of [['Größe', it.size], ['Zustand', it.cond], ['Farbe', it.color], ['Kategorie', it.category], ['Seltenheit', it.rarity && it.rarity !== 'Alltag' ? it.rarity : ''], ['Verkäufer', it.seller ? '@' + it.seller : ''], ['Status', ORDER_STATE_OLD[it.state] || '']]) {
@@ -864,9 +963,9 @@ const Profile = (() => {
     } catch (e) { console.error(e); }
   }
   let repCtx = null;
-  function askReport(user, rec) {
-    repCtx = { user, id: rec ? rec.id : null };
-    $('repWhat').textContent = user + (rec ? ' · ' + (rec.name || '') : '');
+  function askReport(user, rec, comment) {
+    repCtx = { user, id: rec ? rec.id : null, comment };
+    $('repWhat').textContent = user + (rec ? ' · ' + (rec.name || '') : '') + (comment ? ' · „' + comment.body + '“' : '');
     $('repReason').value = 'betrug';
     $('repNote').value = '';
     $('repError').textContent = '';
@@ -877,11 +976,13 @@ const Profile = (() => {
     if (!c || !sb) return;
     $('repSend').disabled = true;
     try {
-      const { error } = await sb.rpc('report_user', {
-        p_username: c.user, p_reason: $('repReason').value, p_record_id: c.id, p_note: $('repNote').value.trim() || null,
-      });
+      const reason = $('repReason').value, note = $('repNote').value.trim() || null;
+      const { error } = c.comment
+        ? await sb.rpc('report_comment', { p_comment: c.comment.id, p_reason: reason, p_note: note })
+        : await sb.rpc('report_user', { p_username: c.user, p_reason: reason, p_record_id: c.id, p_note: note });
       if (error) throw error;
       $('reportDialog').close();
+      c.comment?.done();
       toast('Danke, wir schauen es uns an');
     } catch (e) {
       console.error(e);
@@ -894,12 +995,13 @@ const Profile = (() => {
   function askInterest(kind, to, rec) {
     intCtx = { kind, to, rec };
     const buy = rec.vis === 'sale';
-    $('intTitle').textContent = buy ? 'Kaufanfrage' : 'Anfrage';
-    $('intPayHint').hidden = !buy;
+    $('intTitle').textContent = buy ? 'Kaufanfrage' : 'Nachricht schicken';
+    $('intMsgLbl').textContent = buy ? 'Nachricht (optional)' : 'Nachricht';
+    $('intPayHint').hidden = $('intNoPay').hidden = !buy;
     $('intWhat').textContent = to + ' · ' + (rec.name || '');
     $('intMsg').value = '';
     $('intError').textContent = '';
-    $('intMsg').placeholder = 'z. B. Ist es noch da?';
+    $('intMsg').placeholder = buy ? 'z. B. Ist es noch da?' : 'z. B. Wie fällt die Größe aus?';
     const priced = buy && rec.price != null;
     $('intAmtWrap').hidden = $('intAmtHint').hidden = !priced;
     if (priced) {
@@ -911,6 +1013,8 @@ const Profile = (() => {
   async function sendInterest() {
     const c = intCtx, sb = Cloud.client();
     if (!c || !sb) return;
+    const buy = c.rec.vis === 'sale', text = $('intMsg').value.trim();
+    if (!buy && !text) { $('intError').textContent = 'Bitte schreib etwas.'; return; }
     let amount = null;
     if (!$('intAmtWrap').hidden) {
       amount = Number($('intAmt').value.trim().replace(',', '.'));
@@ -921,14 +1025,23 @@ const Profile = (() => {
     }
     $('intSend').disabled = true;
     try {
-      const { error } = await sb.rpc('send_interest', {
-        p_to: c.to, p_kind: c.kind, p_record_id: c.rec.id,
-        p_message: $('intMsg').value.trim() || null, p_ref_item: null,
-        ...(amount != null ? { p_amount: amount } : {}),
-      });
+      // Nur Nachricht: Gibt es zu dem Teil schon eine Unterhaltung, kommt sie dort dazu (send_interest würde die erste überschreiben)
+      let old = null;
+      if (!buy) {
+        const r = await sb.rpc('my_threads');
+        if (r.error) throw r.error;
+        old = (r.data || []).find((t) => t.kind === 'interest' && t.mine && t.other === c.to && t.record_id === c.rec.id);
+      }
+      const { error } = old
+        ? await sb.rpc('send_reply', { p_interest: old.id, p_body: text, p_image: null })
+        : await sb.rpc('send_interest', {
+          p_to: c.to, p_kind: c.kind, p_record_id: c.rec.id,
+          p_message: text || null, p_ref_item: null,
+          ...(amount != null ? { p_amount: amount } : {}),
+        });
       if (error) throw error;
       $('interestDialog').close();
-      toast('Anfrage gesendet');
+      toast(buy ? 'Anfrage gesendet' : 'Nachricht gesendet');
       history.pushState(null, '', location.pathname + location.search); // weiter zu den Nachrichten, dort läuft die Unterhaltung
       await route();
       showView('messages');
@@ -1036,10 +1149,12 @@ const Profile = (() => {
   function renderOffer(o) {
     const box = $('threadOffer');
     box.replaceChildren();
+    $('threadItemAct').replaceChildren();
     box.hidden = !o;
     if (!o) return;
-    const price = Number(o.amount).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-    box.append(el('b', null, 'Angebot'), el('span', null, price), el('span', 'offer-status', o.listing === 'sold' ? 'verkauft' : OFFER_STATUS[o.status] || o.status));
+    const price = o.none ? '' : Number(o.amount).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+    const counter = !!o.by_seller; // Gegenangebot: der Verkäufer hat den Preis genannt, der Käufer antwortet
+    if (!o.none) box.append(el('b', null, counter ? 'Gegenangebot' : 'Angebot'), el('span', null, price), el('span', 'offer-status', o.listing === 'sold' ? 'verkauft' : OFFER_STATUS[o.status] || o.status));
     const actions = el('div', 'offer-actions');
     const act = (label, cls, fn) => {
       const b = el('button', cls, label); b.type = 'button';
@@ -1051,7 +1166,20 @@ const Profile = (() => {
       actions.append(b);
     };
     const rpc = async (name, args) => { const { error } = await Cloud.client().rpc(name, args); if (error) throw error; };
-    if (o.listing === 'sold') {
+    // can_offer kommt vom Server (Migration 0067): der Verkäufer kann einen Preis nennen, solange das Teil frei ist
+    const canCounter = !!(o.seller && o.can_offer);
+    if (o.none) {
+      if (window.matchMedia('(min-width: 701px)').matches) {
+        // Computer: der Knopf sitzt rechts im grauen Feld mit dem Teil, eine eigene Karte gibt es nicht
+        const b = el('button', 'btn primary', 'Angebot machen'); b.type = 'button';
+        b.onclick = () => askCounter(o);
+        $('threadItemAct').append(b);
+        box.hidden = true;
+        return;
+      }
+      box.append(el('p', 'muted small offer-note', 'Du kannst dem Käufer einen Preis vorschlagen.'));
+      act('Angebot machen', 'btn primary', () => askCounter(o));
+    } else if (o.listing === 'sold') {
       box.append(el('p', 'muted small offer-note', 'Dieses Teil ist verkauft.'));
       if (o.status === 'accepted') {
         if (!o.confirmed) {
@@ -1067,13 +1195,17 @@ const Profile = (() => {
         } else if (o.reviewed) box.append(el('p', 'muted small offer-note', 'Du hast diesen Kauf bewertet.'));
         else act('Bewertung abgeben', 'btn primary', () => askReview(o.id, thread.other));
       }
-    } else if (o.status === 'open' && o.seller) {
-      act('Annehmen', 'btn primary', () => rpc('answer_offer', { p_offer: o.id, p_action: 'accept' }));
-      act('Ablehnen', 'btn', () => rpc('answer_offer', { p_offer: o.id, p_action: 'decline' }));
-    } else if (o.status === 'open' && o.buyer) {
-      box.append(el('p', 'muted small offer-note', 'Der Verkäufer hat noch nicht geantwortet.'));
+    } else if (o.status === 'open' && (counter ? o.seller : o.buyer)) { // mein Angebot, die andere Seite ist dran
+      box.append(el('p', 'muted small offer-note', counter ? 'Der Käufer hat noch nicht geantwortet.' : 'Der Verkäufer hat noch nicht geantwortet.'));
       act('Zurückziehen', 'btn', () => rpc('answer_offer', { p_offer: o.id, p_action: 'withdraw' }));
-    } else if (o.status === 'accepted') {
+    } else if (o.status === 'open') {
+      if (counter) box.append(el('p', 'muted small offer-note', 'Der Verkäufer schlägt dir diesen Preis vor.'));
+      act('Annehmen', 'btn primary', () => rpc('answer_offer', { p_offer: o.id, p_action: 'accept' }));
+      if (canCounter) act('Gegenangebot', 'btn', () => askCounter(o));
+      act('Ablehnen', 'btn', () => rpc('answer_offer', { p_offer: o.id, p_action: 'decline' }));
+    } else if (o.status !== 'accepted') { // abgelehnt oder zurückgezogen: der Verkäufer kann trotzdem einen Preis nennen
+      if (canCounter) act('Gegenangebot senden', 'btn', () => askCounter(o));
+    } else {
       box.append(el('p', 'muted small offer-note', 'Die Bezahlung läuft direkt zwischen euch. Empfohlen: PayPal „Waren und Dienstleistungen“, sonst gibt es bei Betrug kein Geld zurück.'));
       if (o.seller) {
         act('Als verkauft markieren', 'btn primary', async () => {
@@ -1092,6 +1224,40 @@ const Profile = (() => {
       }
     }
     if (actions.children.length) box.append(actions);
+  }
+  /* Gegenangebot: der Verkäufer nennt im Chat seinen Preis */
+  let cntCtx = null;
+  function askCounter(o) {
+    if (!thread) return;
+    cntCtx = { thread: thread.id, price: o.price != null ? Number(o.price) : null };
+    $('cntTitle').textContent = o.none ? 'Angebot machen' : 'Gegenangebot';
+    $('cntWhat').textContent = thread.other + ' · ' + $('threadItem').textContent;
+    $('cntHint').textContent = o.price == null ? 'Das Teil steht nicht zum Verkauf. Nimmt der Käufer an, wird es zu diesem Preis reserviert.'
+      : 'Verkaufspreis ' + money(o.price) + (o.none ? '.' : ', geboten wurden ' + money(o.amount) + '.');
+    $('cntAmt').value = '';
+    $('cntError').textContent = '';
+    $('cntSend').disabled = false;
+    $('counterDialog').showModal();
+  }
+  async function sendCounter() {
+    const c = cntCtx, sb = Cloud.client();
+    if (!c || !sb || $('cntSend').disabled) return;
+    const text = $('cntAmt').value.trim().replace(',', '.'), amount = Number(text);
+    if (!text || !isFinite(amount) || amount < 1) { $('cntError').textContent = 'Bitte gib deinen Preis ein (mindestens 1 €).'; return; }
+    if (c.price != null && amount > c.price) { $('cntError').textContent = 'Dein Preis darf nicht über dem Verkaufspreis liegen.'; return; }
+    if (amount > 100000) { $('cntError').textContent = 'Der Preis darf höchstens 100.000 € sein.'; return; }
+    $('cntSend').disabled = true;
+    try {
+      const { error } = await sb.rpc('send_counter_offer', { p_thread: c.thread, p_amount: Math.round(amount * 100) / 100 });
+      if (error) throw error;
+      $('counterDialog').close();
+      toast('Gegenangebot gesendet');
+      refreshThread(true);
+    } catch (e) {
+      console.error(e);
+      $('cntError').textContent = (e && e.message) || 'Das hat nicht geklappt.';
+    }
+    $('cntSend').disabled = false;
   }
   async function refreshOffer() {
     const sb = Cloud.client();
@@ -1166,7 +1332,8 @@ const Profile = (() => {
     $('threadWho').hidden = isTeam; $('threadThumb').hidden = isTeam;
     $('threadItemBox').hidden = isDirect;
     $('threadItemBox').classList.toggle('in-head', isTeam);
-    if (isTeam) headBox.append($('threadItemBox')); else headBox.after($('threadItemBox'));
+    $('threadItemWrap').hidden = isTeam || isDirect;
+    if (isTeam) headBox.append($('threadItemBox')); else $('threadItemWrap').prepend($('threadItemBox'));
     $('threadWho').replaceChildren(m.kind === 'team' ? el('span', 'avatar md', 'J') : avatarFor(m.other, 'md'), el('span', null, m.kind === 'team' ? 'JAWNZ' : m.other));
     // Das Teil, um das es geht: kleines Bild, Name und Art der Anfrage
     $('threadItem').textContent = isDirect ? '' : m.kind === 'team' ? 'JAWNZ' : (m.record_name || (m.kind === 'interest' ? 'Teil' : 'Wunsch'));
@@ -1434,19 +1601,24 @@ const Profile = (() => {
   /* ---------- Navigation ---------- */
   let routeKey = '';
   async function route() {
-    const name = parseHash(), itm = parseItemHash(), otf = parseOutfitHash();
+    const name = parseHash(), itm = parseItemHash(), otf = parseOutfitHash(), brand = parseBrandHash(), mine = parseMineHash();
     const was = viewing, prevKey = routeKey;
-    viewing = !!name || !!itm || !!otf;
+    viewing = !!name || !!itm || !!otf || !!brand || !!mine;
     routeKey = location.hash;
     const shrink = was && !viewing ? shrinkOut($('publicView'), prevKey) : null; // Rückbewegung vorbereiten, solange die Seite noch da ist
     body.classList.toggle('viewing-profile', viewing);
+    body.classList.toggle('viewing-own', !!mine); // am Handy mit Logo, wie die Teil-Seite aus dem Feed
+    body.classList.toggle('viewing-brand', !!brand); // sieht am Handy aus wie die Suche (ohne Logo)
+    if (brand || prevKey.startsWith('#/m/')) document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === (brand ? 'search' : topTab(state.view)))); // unten gehört die Marke zur Suche
     $('publicView').hidden = !viewing;
     $('landing').hidden = viewing || !body.classList.contains('guest');
     if (shrink) shrink();
     if (viewing) growIn($('publicView'), true, location.hash);
     if (name) await render(name);
-    else if (itm) await renderItem(itm.name, itm.id);
+    else if (itm) await renderItem(itm.name, itm.id, itm.comment);
     else if (otf) await renderOutfit(otf.name, otf.id);
+    else if (brand) await renderBrand(brand);
+    else if (mine) renderOwnItem(mine);
   }
   function leave() {
     const q = new URLSearchParams(location.search);
@@ -1483,6 +1655,9 @@ const Profile = (() => {
     $('peopleClose').onclick = () => $('peopleDialog').close();
     document.querySelectorAll('#msgTabs .msg-tab[data-tab]').forEach((t) => { t.onclick = () => { inboxTab = t.dataset.tab; renderInbox(); }; });
     $('intCancel').onclick = () => $('interestDialog').close();
+    $('cntCancel').onclick = () => $('counterDialog').close();
+    $('cntSend').onclick = sendCounter;
+    $('cntAmt').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendCounter(); } };
     $('repCancel').onclick = () => $('reportDialog').close();
     $('repSend').onclick = sendReport;
     $('intSend').onclick = sendInterest;
@@ -1537,6 +1712,109 @@ const Profile = (() => {
     const grid = el('div', 'grid');
     for (const it of list) grid.append(feedCard(it, urls, 'items'));
     box.append(grid);
+  }
+
+  /* ---------- Markenseite (#/m/<marke>): alle öffentlichen Teile genau dieser Marke, weiter filterbar ---------- */
+  let brandView = null; // Filter und Stelle der gezeigten Marke, damit „Zurück“ von einem Teil alles wieder so vorfindet
+  // Marke antippen beginnt immer ohne alte Filter
+  function openBrand(name) {
+    brandView = null;
+    noShrink = true; // vorwärts, also keine Rückbewegung der offenen Seite
+    location.hash = brandLink(name);
+  }
+  const sameBrandKey = (s) => brandKey(s || '') || String(s || '').trim().toLowerCase();
+  // Die Datenbank vergleicht Buchstaben genau: auch die bekannte Schreibweise und die ohne Sonderzeichen abfragen (Stüssy/Stussy, Levi's/Levis)
+  function brandSpellings(name) {
+    const known = KNOWN_BRANDS.find((b) => sameBrandKey(b) === sameBrandKey(name));
+    const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f'’.]/g, '');
+    return [...new Set([name, plain(name), known, known && plain(known)].filter(Boolean).map((s) => s.toLowerCase()))];
+  }
+  // Am Handy ist die Marke ein Filterfeld wie in der Suche. Eine gewählte oder bekannte Marke gilt genau (die Datenbank
+  // findet auch Marken, die den Namen nur enthalten, etwa „Carhartt WIP“ bei „Carhartt“), halb Getipptes auch als Wortteil.
+  async function brandItems(f) {
+    const q = f.q.trim().length >= 2 ? f.q.trim() : '', brand = f.brand.trim(), size = f.size.trim();
+    const offer = (list) => list.filter((r) => !f.kind || r.vis === f.kind);
+    if (!brand && !q && !f.color && !size) return offer(await feed('items', null, null)); // alles geleert: wie in der Suche die neuesten Teile
+    const spellings = brand ? brandSpellings(brand) : [null];
+    const lists = await Promise.all(spellings.map((b) => fetchRelated(q, { color: f.color, size, brand: b })));
+    const seen = new Set();
+    let list = lists.flat().filter((r) => { const id = r.username + '/' + r.id; return !seen.has(id) && !!seen.add(id); });
+    if (brand) {
+      const key = sameBrandKey(brand);
+      list = list.filter((r) => (f.exact ? sameBrandKey(r.brand) === key : sameBrandKey(r.brand).includes(key)));
+    }
+    return offer(list);
+  }
+  // Am Handy sieht die Seite aus wie die Ergebnisse der Suche: oben Zurück und Suchfeld, darunter die Filter mit der Marke.
+  // Am Computer: Name der Marke, darunter Textfeld und Filter.
+  async function renderBrand(name) {
+    const box = $('publicView'), phone = phoneSearch();
+    box.replaceChildren();
+    const memo = brandView && brandView.name === name ? brandView : (brandView = { name, brand: name, exact: true, q: '', kind: '', color: '', size: '', y: 0 });
+    const back = el('button', (phone ? 'so-back' : 'btn') + ' pub-back back-btn', phone ? '' : 'Zurück');
+    back.type = 'button';
+    back.setAttribute('aria-label', 'Zurück');
+    back.onclick = () => { if (history.length > 1) history.back(); else leave(); };
+    let token = 0, timer = null;
+    const later = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+    const field = (node, key, label) => {
+      node.value = memo[key];
+      node.setAttribute('aria-label', label);
+      node.addEventListener('input', () => { memo[key] = node.value; later(); });
+      return node;
+    };
+    const input = (placeholder, max) => Object.assign(el('input'), { type: 'text', placeholder, maxLength: max, autocomplete: 'off' });
+    const select = (options) => { const s = el('select'); for (const [value, text] of options) s.append(new Option(text, value)); return s; };
+    const search = field(input(phone ? '' : 'Teil suchen', 60), 'q', 'In dieser Marke suchen'); // am Handy leer: die Marke steht im Filter
+    const filters = [
+      field(select([['', 'Alle Angebote'], ['public', 'Öffentlich'], ['sale', 'Kaufen']]), 'kind', 'Angebot'),
+      field(select([['', 'Farbe'], ...COLORS.map((c) => [c, c])]), 'color', 'Farbe'),
+      field(input('Größe', 20), 'size', 'Größe'),
+    ];
+    const bar = el('div', 'so-filters brand-filters');
+    const results = el('div', 'brand-results');
+    results.addEventListener('click', (e) => { if (e.target.closest('.card')) memo.y = window.scrollY; }, true);
+    if (phone) {
+      const head = el('div', 'so-head brand-head'), wrap = el('div', 'so-field');
+      for (const [k, v] of [['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false'], ['enterkeyhint', 'search']]) search.setAttribute(k, v);
+      search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); search.blur(); } });
+      // Lupe und Foto-Knopf wie im Suchfeld der Suche; ein Foto führt zur Fotosuche
+      const camera = document.querySelector('#view-search .so-photo').cloneNode(true), file = camera.querySelector('input');
+      file.removeAttribute('id');
+      file.addEventListener('change', () => { const f = file.files[0]; file.value = ''; if (f) searchByPhoto(f); });
+      wrap.append(document.querySelector('#view-search .so-lens').cloneNode(true), search, camera);
+      head.append(back, wrap);
+      const brand = input('Marke', 40);
+      brand.value = memo.brand;
+      brand.setAttribute('aria-label', 'Marke');
+      const known = (v) => KNOWN_BRANDS.some((b) => sameBrandKey(b) === sameBrandKey(v));
+      brand.addEventListener('input', () => { memo.brand = brand.value; memo.exact = known(brand.value); later(); });
+      brand.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); brand.blur(); } });
+      brand.addEventListener('brandtake', () => { memo.brand = brand.value; memo.exact = true; brand.blur(); clearTimeout(timer); load(); });
+      bar.append(...filters, brand);
+      brandSuggest(brand); // dieselben Vorschläge wie beim Hochladen
+      box.append(head, bar, results);
+    } else {
+      bar.append(search, ...filters);
+      box.append(back, raw(el('h2', 'brand-title', name)), bar, results);
+    }
+    async function load() {
+      const my = ++token, stale = () => my !== token || !results.isConnected;
+      if (stale()) return;
+      const fail = (text) => { results.replaceChildren(); message(results, text, { retry: load }); };
+      if (!Cloud.client() || !navigator.onLine) return fail('Für die Suche brauchst du eine Internetverbindung.');
+      const grid = el('div', 'grid');
+      results.replaceChildren(grid);
+      skeletons(grid, 4);
+      try {
+        const list = await brandItems(memo);
+        if (stale()) return;
+        await showItems(list, results, stale);
+        if (!stale() && memo.y) { window.scrollTo(0, memo.y); memo.y = 0; }
+      } catch (e) { console.error(e); if (!stale()) fail('Die Suche ist gerade nicht verfügbar.'); }
+    }
+    window.scrollTo(0, 0);
+    await load();
   }
 
   /* ---------- Feed ---------- */
@@ -1616,5 +1894,5 @@ const Profile = (() => {
     for (const rec of list) grid.append(feedCard(rec, urls, rec.outfit ? 'outfits' : shape));
   }
 
-  return { paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
+  return { showOwnItem, refreshOwnItem, avatarFor, reportComment: (user, comment) => askReport(user, null, comment), paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
 })();

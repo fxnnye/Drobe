@@ -18,7 +18,8 @@ dlg.addEventListener('pointerdown', (e) => {
   dlg.classList.toggle('turning', !!row && row.getBoundingClientRect().top - dlg.getBoundingClientRect().top > box.offsetHeight);
 });
 
-// Foto ersetzen: neues Bild an die Stelle des alten setzen; Name, Kategorie und Angaben bleiben, Werkzeuge starten von vorn
+// Titelbild ersetzen: neues Bild an die Stelle des alten setzen; Name, Kategorie und Angaben bleiben, Werkzeuge starten von vorn.
+// Wie beim Hinzufügen wird der Hintergrund sofort entfernt.
 $('itReplace').onclick = () => $('itReplaceFile').click();
 $('itReplaceFile').onchange = async (e) => {
   const f = e.target.files[0];
@@ -28,15 +29,62 @@ $('itReplaceFile').onchange = async (e) => {
     const orig = await shrink(f);
     if (!itCur) return; // Dialog wurde inzwischen geschlossen
     if (itCur.url) URL.revokeObjectURL(itCur.url);
-    itCur = { orig, src: orig, pendingBox: null, hadSource: false, cut: null, useCut: false, busy: false, url: null, angle: 0, history: [], erased: false, replaced: true };
+    itCur = { orig, src: orig, pendingBox: null, hadSource: false, cut: null, useCut: false, busy: false, url: null, angle: 0, history: [], erased: false, replaced: true, extras: itCur.extras, extrasChanged: itCur.extrasChanged };
     $('itAngle').value = 0;
     stopDraw();
-    activeCtx.refresh();
+    doRemoveBg(ctxIt);
   } catch (err) {
     console.error(err);
     toast('Konnte das Foto nicht laden');
   }
 };
+
+// Weitere Fotos: dazunehmen, entfernen oder eines zum Titelbild machen. Gespeichert wird erst mit „Speichern“.
+function refreshItemPhoto() {
+  const u = itCur;
+  if (!u) return;
+  renderTools(u, ctxIt);
+  const locked = u.busy || u.queue > 0 || !!u.loading;
+  $('itemSave').disabled = locked || (u.replaced && !u.cleared); // ein neues Titelbild nie mit Hintergrund speichern
+  photoRow($('itPhotos'), [
+    { blob: u.useCut ? u.cut : u.orig, label: 'Titelbild', on: true },
+    ...u.extras.map((blob, i) => ({
+      blob,
+      pick: locked ? null : () => { stopDraw(); swapCover(u, i); u.replaced = true; u.extrasChanged = true; $('itAngle').value = 0; doRemoveBg(ctxIt); },
+      remove: locked ? null : () => { u.extras.splice(i, 1); u.extrasChanged = true; refreshItemPhoto(); },
+    })),
+  ], u.extras.length < MAX_EXTRAS && !locked ? () => $('itMoreFile').click() : null);
+}
+$('itMoreFile').onchange = async (e) => {
+  const files = [...e.target.files].filter((f) => f.type.startsWith('image/'));
+  e.target.value = '';
+  const u = itCur;
+  if (!u || !files.length) return;
+  u.loading = true; refreshItemPhoto();
+  for (const f of files) {
+    if (u.extras.length >= MAX_EXTRAS) { toast(`Höchstens ${MAX_EXTRAS + 1} Fotos je Teil`); break; }
+    try { u.extras.push(await shrink(f)); u.extrasChanged = true; } catch (err) { console.error(err); toast('Konnte das Foto nicht laden'); }
+    if (itCur !== u) break;
+  }
+  u.loading = false;
+  // inzwischen wurde das Titelbild ersetzt: die Liste gehört jetzt zum neuen Stand
+  if (itCur && itCur.extras === u.extras) { itCur.extrasChanged = itCur.extrasChanged || u.extrasChanged; refreshItemPhoto(); }
+};
+// Ansicht: die weiteren Fotos als Leiste unter dem Titelbild, antippen zeigt sie groß
+function showPhotos(it, on = 0) {
+  const row = $('itViewPhotos'), more = it.extras || [];
+  row.hidden = !more.length;
+  if (!more.length) return photoRow(row, []);
+  const all = [{ src: urlFor(it) }, ...more.map((blob) => ({ blob }))];
+  photoRow(row, all.map((p, i) => ({ ...p, on: i === on, pick: () => {
+    setZoom(1);
+    showPhotos(it, i);
+    const img = $('itemPreview');
+    if (itCur) itCur.seq = (itCur.seq || 0) + 1; // eine noch laufende Vorschau darf die Wahl nicht überschreiben
+    img.src = row.querySelectorAll('img')[i].src;
+    img.classList.toggle('plain', i > 0); // echte Fotos werden nicht eingefärbt
+  } })));
+}
 
 // Größenregler im Teil-Dialog: Schuhe dürfen größer eingestellt werden als alles andere
 const scaleMax = (category) => (category === 'Schuhe' ? 200 : 150);
@@ -64,24 +112,30 @@ function buildItemView(it) {
   }
   v.append(dl);
   if (it.note) v.append(noteBlock(it.note));
-  // Verlauf: wer das Teil vor mir hatte (bei gekauften Teilen)
-  if (Array.isArray(it.history) && it.history.length) {
-    const box = document.createElement('div'); box.className = 'item-history';
-    const h = document.createElement('h3'); h.textContent = 'Verlauf'; box.append(h);
-    const ul = document.createElement('ul');
-    for (const e of it.history) {
-      const li = document.createElement('li');
-      const d = e.at ? new Date(e.at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
-      li.textContent = '@' + (e.user || '?') + (d ? ' · bis ' + d : '');
-      ul.append(li);
-    }
-    const li = document.createElement('li'); li.textContent = 'Du' + (it.bought ? ' · seit ' + new Date(it.bought).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+  if (Array.isArray(it.history) && it.history.length) v.append(ownHistory(it));
+  const me = Cloud.user();
+  if (me) v.append(commentsBox(me.name, it.id));
+}
+// Verlauf: wer das Teil vor mir hatte (bei gekauften Teilen)
+function ownHistory(it) {
+  const box = document.createElement('div'); box.className = 'item-history';
+  const h = document.createElement('h3'); h.textContent = 'Verlauf'; box.append(h);
+  const ul = document.createElement('ul');
+  const day = (t) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  for (const e of it.history) {
+    const li = document.createElement('li');
+    li.textContent = '@' + (e.user || '?') + (e.at ? ' · bis ' + day(e.at) : '');
     ul.append(li);
-    box.append(ul); v.append(box);
   }
+  const li = document.createElement('li'); li.textContent = 'Du' + (it.bought ? ' · seit ' + day(it.bought) : '');
+  ul.append(li);
+  box.append(ul);
+  return box;
 }
 $('itEditStart').onclick = () => {
   setViewing(false);
+  $('itemPreview').classList.remove('plain');
+  refreshItemPhoto(); // zeigt wieder das Titelbild
   setItemTab('info');
   dlg.scrollTop = 0;
   if (matchMedia('(pointer: fine)').matches) $('itemName').focus({ preventScroll: true }); // am Handy würde sofort die Tastatur alles verdecken
@@ -91,7 +145,7 @@ function openItemDialog(it) {
   stopDraw();
   activeCtx = ctxIt;
   // Bildzustand fürs Bearbeiten: startet mit dem gespeicherten Bild, gespeichert wird nur bei Änderungen
-  itCur = { orig: it.blob, src: it.source || it.blob, pendingBox: it.source ? it.srcBox : null, hadSource: false, cut: null, useCut: false, busy: false, url: null, angle: 0, history: [], erased: false };
+  itCur = { orig: it.blob, src: it.source || it.blob, pendingBox: it.source ? it.srcBox : null, hadSource: false, cut: null, useCut: false, busy: false, url: null, angle: 0, history: [], erased: false, extras: [...(it.extras || [])], extrasChanged: false };
   $('itAngle').value = 0;
   $('itemCategory').value = it.category;
   $('itScale').max = scaleMax(it.category);
@@ -99,7 +153,9 @@ function openItemDialog(it) {
   $('itScaleVal').textContent = $('itScale').value + ' %';
   setItemTab('info');
   $('itemPreview').src = urlFor(it);
-  renderTools(itCur);
+  $('itemPreview').classList.remove('plain');
+  refreshItemPhoto();
+  showPhotos(it);
   $('itemName').value = it.name;
   $('itemNote').value = it.note || '';
   fillDetails('itd', it);
@@ -124,23 +180,32 @@ $('itemForm').addEventListener('submit', async (e) => {
     const u = itCur;
     if (u && upEdited(u)) { // bearbeitetes Bild dauerhaft übernehmen
       const res = await upResult(u);
-      it.blob = res.blob;
+      it.blob = await toStore(res.blob);
       delete it.emb; // Bild geändert: Vektor neu berechnen
-      if (it.color === prevColor && (prevAuto || !prevColor)) { const c = await detectColor(res.blob); if (c) applyColor(it, c); else { delete it.color; delete it.hex; } } // Farbe nur neu, wenn sie nicht von Hand geändert wurde
-      if (res.source) { it.source = res.source; it.srcBox = res.srcBox; } else { delete it.source; delete it.srcBox; }
+      if (it.color === prevColor && (prevAuto || !prevColor)) { const c = await detectColor(it.blob); if (c) applyColor(it, c); else { delete it.color; delete it.hex; } } // Farbe nur neu, wenn sie nicht von Hand geändert wurde
+      if (res.source) { it.source = await toStore(res.source); it.srcBox = res.srcBox; } else { delete it.source; delete it.srcBox; }
       renewUrl(it.id);
       aspects.delete(it.id);
+    }
+    if (u && u.extrasChanged) {
+      const more = [];
+      for (const x of u.extras) more.push(await toStore(x));
+      it.extras = more;
     }
     await dbPut('items', it);
     renderCloset();
     renderPicker();
     renderStage();
+    if (typeof Profile !== 'undefined') Profile.refreshOwnItem();
   }
 });
 dlg.addEventListener('close', () => {
   stopDraw();
   if (itCur && itCur.url) URL.revokeObjectURL(itCur.url);
   itCur = null;
+  photoRow($('itPhotos'), []);
+  photoRow($('itViewPhotos'), []);
+  activeCtx = ctxUp; // die Werkzeuge auf der Hinzufügen-Seite gelten wieder
 });
 // Teil endgültig entfernen: Datenbank, Bild-Zwischenspeicher und Outfits (Aufrufer zeichnet danach neu)
 async function dropItem(it) {
@@ -162,4 +227,5 @@ $('itemDelete').addEventListener('click', async () => {
   dlg.close();
   renderCloset();
   renderOutfits();
+  if (typeof Profile !== 'undefined') Profile.refreshOwnItem();
 });

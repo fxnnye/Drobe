@@ -1,10 +1,10 @@
 // Hinzufügen: Upload-Dialog und Bildwerkzeuge (Teil der App, Reihenfolge siehe index.html)
-/* Upload-Dialog: pro Foto Vorschau, Name, Kategorie und optional „Hintergrund entfernen“ */
+/* Hinzufügen: ein Teil mit bis zu MAX_EXTRAS + 1 Fotos. Das erste ist das Titelbild, sein Hintergrund wird immer entfernt; die weiteren bleiben, wie sie sind. */
 const upDlg = $('uploadDialog');
 const BG_LIB = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm';
-// Nach dem Hinzufügen zurück zur Liste, in die die Teile gekommen sind
-const leaveAddPage = () => { if (upAdded && state.view === 'add') { ['upName', 'upBrand', 'upSize', 'upCond', 'upColor', 'upPrice', 'upNote'].forEach((id) => { $(id).value = ''; }); $('upVis').value = 'public'; showView('closet'); } };
-let upQueue = [], upCur = null, upTotal = 0, upDone = 0, upAdded = 0;
+// Nach dem Hinzufügen zurück zur Liste, in die das Teil gekommen ist
+const leaveAddPage = () => { if (state.view === 'add') { ['upName', 'upBrand', 'upSize', 'upCond', 'upColor', 'upPrice', 'upNote'].forEach((id) => { $(id).value = ''; }); $('upVis').value = 'public'; showView('closet'); } };
+let upCur = null, upLoading = Promise.resolve();
 
 function trimAlpha(canvas) {
   return trimAlphaBox(canvas).canvas;
@@ -102,14 +102,14 @@ async function removeBackground(blob, onProgress = () => {}, trim = true) {
       ctx.drawImage(mask, 0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
       mask.src = '';
-      return canvasBlob(trim ? trimAlpha(c) : c, 'image/webp', 0.8);
+      return canvasBlob(trim ? trimAlpha(c) : c, 'image/png');
     } catch (e) {
       console.warn('KI-Freistellen nicht verfügbar, nutze einfache Methode', e);
       c.width = W; c.height = H;
       c.getContext('2d').drawImage(img, 0, 0);
       const simple = cutOut(c);
       if (simple === c) throw new Error('Hintergrund nicht erkannt');
-      const weak = await canvasBlob(trim ? simple : c, 'image/webp', 0.8); // cutOut verändert c selbst und liefert nur eine zugeschnittene Kopie
+      const weak = await canvasBlob(trim ? simple : c, 'image/png'); // cutOut verändert c selbst und liefert nur eine zugeschnittene Kopie
       weak.simple = true; // Notlösung: das sagt man dazu und versucht es beim nächsten Mal wieder richtig
       return weak;
     }
@@ -121,12 +121,27 @@ async function removeBackground(blob, onProgress = () => {}, trim = true) {
 const upColl = () => ({ store: 'items', list: items });
 const renderLists = () => { renderCloset(); };
 
-async function addFiles(files) {
+// Ausgewählte Fotos: Ohne begonnenes Teil wird das erste zum Titelbild, alle übrigen kommen als weitere Fotos dazu
+function addFiles(files) {
   const imgs = [...files].filter((f) => f.type.startsWith('image/'));
-  if (!imgs.length) return;
-  upQueue.push(...imgs);
-  upTotal += imgs.length;
-  if (!upCur) nextUpload();
+  if (!imgs.length) return upLoading;
+  upLoading = upLoading.then(() => takeFiles(imgs)).catch((e) => console.error(e));
+  return upLoading;
+}
+async function takeFiles(imgs) {
+  while (!upCur && imgs.length) await startUpload(imgs.shift());
+  const u = upCur;
+  if (!u || !imgs.length) return;
+  u.loading = true;
+  refreshUpload();
+  for (const f of imgs) {
+    if (upCur !== u) return; // inzwischen verworfen
+    if (u.extras.length >= MAX_EXTRAS) { toast(`Höchstens ${MAX_EXTRAS + 1} Fotos je Teil`); break; }
+    try { u.extras.push(await shrink(f)); } catch (e) { console.error(e); toast('Konnte ' + f.name + ' nicht laden'); }
+    if (upCur === u) refreshUpload();
+  }
+  u.loading = false;
+  if (upCur === u) refreshUpload();
 }
 const nameFromFile = (f) => f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 60) || 'Neues Teil';
 
@@ -143,39 +158,75 @@ async function autoCategory(u, blob) {
     $('uploadCategory').value = cat; // ohne Meldung: man sieht nur die Auswahl
   } catch (e) { console.warn('Kategorie-Erkennung nicht möglich', e); }
 }
-async function nextUpload() {
-  if (upCur) userName = false; // weiteres Foto: Name kommt wieder aus dem Dateinamen
+async function startUpload(f) {
+  let orig;
+  try { orig = await shrink(f); } catch (e) { console.error(e); return toast('Konnte ' + f.name + ' nicht laden'); }
   stopDraw();
   activeCtx = ctxUp;
-  const f = upQueue.shift();
-  if (upCur && upCur.url) URL.revokeObjectURL(upCur.url);
-  if (!f) {
-    upCur = null; upTotal = upDone = 0;
-    if (upDlg.open) upDlg.close();
-    renderLists();
-    if (upAdded) toast(upAdded === 1 ? 'Teil hinzugefügt' : upAdded + ' Teile hinzugefügt');
-    leaveAddPage();
-    upAdded = 0;
-    return;
+  const u = upCur = { orig, src: orig, cut: null, useCut: false, busy: false, url: null, angle: 0, extras: [], cleared: false };
+  $('upAngle').value = 0;
+  if (!userName) $('upName').value = nameFromFile(f); // selbst getippter Name hat Vorrang
+  userName = false;
+  setTimeout(() => window.refreshBrandHint && window.refreshBrandHint(), 0);
+  prepareCover(u);
+  refreshUpload();
+  if (!upDlg.open) upDlg.show(); // steht als Bearbeitungsbereich direkt auf der Hinzufügen-Seite
+  upDlg.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+// Art erkennen, dann den Hintergrund entfernen. Im Browser am Handy nacheinander, sonst wird der Speicher knapp.
+async function prepareCover(u) {
+  const guess = autoCategory(u, u.orig);
+  if (matchMedia('(pointer: coarse)').matches && !window.webkit?.messageHandlers?.jawnzCut) {
+    u.busy = true; u.status = 'Hintergrund wird entfernt …';
+    await guess;
+    u.busy = false;
   }
-  try {
-    const orig = await shrink(f);
-    upCur = { file: f, orig, src: orig, cut: null, useCut: false, busy: false, url: null, angle: 0 };
-    $('upAngle').value = 0;
-    if (!userName) $('upName').value = nameFromFile(f); // selbst getippter Name hat Vorrang
-    userName = false;
-    upDone++;
-    autoCategory(upCur, orig);
-    setTimeout(() => window.refreshBrandHint && window.refreshBrandHint(), 0);
-    refreshUpload();
-    if (!upDlg.open) upDlg.show(); // steht als Bearbeitungsbereich direkt auf der Hinzufügen-Seite
-    upDlg.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  } catch (e) {
-    console.error(e);
-    toast('Konnte ' + f.name + ' nicht laden');
-    upCur = upCur && upCur.url ? null : upCur;
-    nextUpload();
+  if (upCur === u) await doRemoveBg(ctxUp);
+}
+// Teil ist gespeichert oder verworfen: alles zurücksetzen
+function endUpload() {
+  if (!upCur) return;
+  stopDraw();
+  if (upCur.url) URL.revokeObjectURL(upCur.url);
+  upCur = null; userName = false;
+  photoRow($('upPhotos'), []);
+  if (upDlg.open) upDlg.close();
+  renderLists();
+}
+// Ein weiteres Foto zum Titelbild machen; das bisherige rückt an seine Stelle
+function swapCover(u, i) {
+  const next = u.extras[i];
+  u.extras[i] = u.src;
+  Object.assign(u, { orig: next, src: next, cut: null, useCut: false, angle: 0, history: [], erased: false, cleared: false, weak: false, failed: false, shown: null, fix: null, pendingBox: null, hadSource: false });
+}
+
+// Die Foto-Leiste: Titelbild zuerst, dann die weiteren. list = [{ blob oder src, label?, on?, pick?, remove? }], add = Knopf „Foto dazu“
+function photoRow(box, list, add) {
+  const old = box.photoUrls || new Map(), now = new Map();
+  const nodes = list.map((p, i) => {
+    let src = p.src;
+    if (!src) { src = old.get(p.blob) || URL.createObjectURL(p.blob); now.set(p.blob, src); }
+    const tile = document.createElement('div'); tile.className = 'photo-tile' + (p.on ? ' on' : '');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'photo-pick';
+    b.setAttribute('aria-label', p.label || 'Foto ' + (i + 1));
+    b.disabled = !p.pick;
+    if (p.pick) b.onclick = p.pick;
+    const img = document.createElement('img'); img.src = src; img.alt = '';
+    b.append(img); tile.append(b);
+    if (p.label) { const s = document.createElement('span'); s.className = 'photo-label'; s.textContent = p.label; tile.append(s); }
+    if (p.remove) {
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'photo-x'; x.textContent = '×';
+      x.setAttribute('aria-label', 'Foto entfernen'); x.onclick = p.remove; tile.append(x);
+    }
+    return tile;
+  });
+  if (add) {
+    const a = document.createElement('button'); a.type = 'button'; a.className = 'photo-add'; a.textContent = '+';
+    a.setAttribute('aria-label', 'Weitere Fotos hinzufügen'); a.onclick = add; nodes.push(a);
   }
+  box.replaceChildren(...nodes);
+  box.photoUrls = now;
+  old.forEach((url, blob) => { if (!now.has(blob)) URL.revokeObjectURL(url); });
 }
 // Dreht ein Bild um beliebige Grad; die Leinwand wächst mit. Zugeschnitten wird erst beim Speichern (trim), damit
 // beim Bearbeiten Original und Bearbeitung dieselbe Größe behalten und sich Gelöschtes zurückholen lässt.
@@ -192,7 +243,7 @@ async function rotateBlob(blob, deg, trim = false) {
     ctx.translate(c.width / 2, c.height / 2);
     ctx.rotate(r);
     ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
-    return await canvasBlob(trim ? trimAlpha(c) : c, 'image/webp', 0.8);
+    return await canvasBlob(trim ? trimAlpha(c) : c, 'image/png');
   } finally {
     URL.revokeObjectURL(src);
   }
@@ -207,7 +258,7 @@ const ctxUp = {
 };
 let itCur = null;
 const ctxIt = {
-  cur: () => itCur, refresh: () => { renderTools(itCur); $('itemSave').disabled = !!itCur && (itCur.busy || itCur.queue > 0); },
+  cur: () => itCur, refresh: () => refreshItemPhoto(),
   el: { preview: $('itemPreview'), draw: $('itDraw'), erase: $('itErase'), undo: $('itUndo'), brush: $('itBrush'), brushRow: $('itBrushRow'), fix: $('itFix'), hint: $('itDrawHint'), remove: $('itRemove'), angle: $('itAngle') },
 };
 let activeCtx = ctxUp;
@@ -215,14 +266,14 @@ const cur = () => activeCtx.cur();
 const el = () => activeCtx.el;
 const bindTool = (name, fn) => [ctxUp, ctxIt].forEach((c) => c.el[name].addEventListener('click', fn));
 
-async function updatePreview(u) {
+async function updatePreview(u, c = activeCtx) {
   const seq = u.seq = (u.seq || 0) + 1;
   const blob = await rotateBlob(u.useCut ? u.cut : u.orig, u.angle || 0);
-  if (seq !== u.seq || cur() !== u) return;
+  if (seq !== u.seq || c.cur() !== u) return;
   u.shown = blob; // genau das, was die Vorschau gerade zeigt (gedreht, ggf. freigestellt)
   if (u.url) URL.revokeObjectURL(u.url);
   u.url = URL.createObjectURL(blob);
-  el().preview.src = u.url;
+  c.el.preview.src = u.url;
 }
 function setAngle(a) {
   const u = cur();
@@ -349,7 +400,7 @@ async function cropToPath(blob, pts, area) {
     ctx.closePath();
     ctx.clip();
     ctx.drawImage(img, 0, 0);
-    return await canvasBlob(c, 'image/webp', 0.8); // gleiche Größe wie vorher, außerhalb der Linie transparent
+    return await canvasBlob(c, 'image/png'); // gleiche Größe wie vorher, außerhalb der Linie transparent
   } finally {
     URL.revokeObjectURL(src);
   }
@@ -423,7 +474,7 @@ async function trimBlobBox(blob) {
     c.width = img.naturalWidth; c.height = img.naturalHeight;
     c.getContext('2d').drawImage(img, 0, 0);
     const { x, y, canvas } = trimAlphaBox(c);
-    return { blob: await canvasBlob(canvas, 'image/webp', 0.8), x, y };
+    return { blob: await canvasBlob(canvas, 'image/png'), x, y };
   } finally {
     URL.revokeObjectURL(src);
   }
@@ -438,7 +489,7 @@ async function retrimBlob(blob) {
     c.getContext('2d').drawImage(img, 0, 0);
     const t = trimAlphaBox(c);
     if (t.canvas.width >= c.width * 0.98 && t.canvas.height >= c.height * 0.98) return null;
-    return { blob: await canvasBlob(t.canvas, 'image/webp', 0.8), x: t.x, y: t.y };
+    return { blob: await encodeSmall(t.canvas), x: t.x, y: t.y };
   } finally {
     URL.revokeObjectURL(src);
   }
@@ -681,56 +732,68 @@ bindTool('undo', () => {
 });
 
 // Gemeinsamer Teil: Vorschau und Zustand der Werkzeug-Knöpfe
-function renderTools(u) {
-  updatePreview(u);
-  const e = el();
+function renderTools(u, c = activeCtx) {
+  updatePreview(u, c);
+  const e = c.el;
   const locked = u.busy || u.queue > 0; // beim Einrechnen von Strichen nichts anderes anfassen
-  e.remove.disabled = locked;
+  e.remove.disabled = locked || (!!u.cleared && !u.weak);
   e.draw.disabled = locked;
   e.erase.disabled = locked;
   e.fix.disabled = locked || !canFix(u);
   e.undo.hidden = !(u.history && u.history.length);
   e.undo.disabled = locked;
-  e.remove.textContent = u.busy ? (u.status || 'Hintergrund wird entfernt …') : u.useCut ? 'Original anzeigen' : 'Hintergrund entfernen';
+  e.remove.textContent = u.busy ? (u.status || 'Hintergrund wird entfernt …') : u.weak ? 'Nochmal genauer freistellen' : u.cleared ? 'Hintergrund ist entfernt' : u.failed ? 'Erneut versuchen' : 'Hintergrund entfernen';
   e.preview.parentElement.classList.toggle('busy', u.busy);
 }
 function refreshUpload() {
-  const u = cur();
-  renderTools(u);
-  $('upProgress').textContent = upTotal > 1 ? `Foto ${upDone} von ${upTotal}` : '';
+  const u = upCur;
+  if (!u) return;
+  renderTools(u, ctxUp);
+  $('upRemove').hidden = !!u.cleared && !u.weak && !u.busy; // beim Hinzufügen läuft das von selbst
   const locked = u.busy || u.queue > 0;
-  $('upAdd').disabled = locked;
-  $('upSkip').disabled = locked;
-  $('upAll').disabled = locked;
-  $('upBatch').hidden = upQueue.length === 0; 
-  if (!u.busy) $('upAll').textContent = `Alle ${upQueue.length + 1} Fotos hinzufügen`;
+  $('upAdd').disabled = locked || !u.cleared || !!u.loading || !!u.saving;
+  $('upSkip').disabled = !!u.saving;
+  $('upBgNote').textContent = u.cleared ? ''
+    : u.busy ? 'Der Hintergrund vom Titelbild wird entfernt. Das gehört bei JAWNZ immer dazu.'
+      : 'Ohne Freistellen kann das Teil nicht hinzugefügt werden.';
+  const idle = !locked && !u.saving;
+  photoRow($('upPhotos'), [
+    { blob: u.useCut ? u.cut : u.orig, label: 'Titelbild', on: true },
+    ...u.extras.map((blob, i) => ({
+      blob,
+      pick: idle ? () => { stopDraw(); activeCtx = ctxUp; swapCover(u, i); $('upAngle').value = 0; doRemoveBg(ctxUp); } : null,
+      remove: idle ? () => { u.extras.splice(i, 1); refreshUpload(); } : null,
+    })),
+  ], u.extras.length < MAX_EXTRAS && !u.saving ? () => $('fileInput').click() : null);
 }
-async function doRemoveBg() {
-  const u = cur();
-  if (u.busy) return;
-  stopDraw();
-  await ensureFull(u);
-  // Ein Ergebnis der Notlösung wird nicht behalten: nach „Original anzeigen“ versucht der nächste Tipp wieder die KI
-  if (u.cut && !(u.cut.simple && !u.useCut)) { u.useCut = !u.useCut; return activeCtx.refresh(); }
-  u.busy = true; activeCtx.refresh();
+// Hintergrund vom Titelbild entfernen. Zurücknehmen kann man das nicht; zu viel Entferntes holt der Radierer zurück.
+async function doRemoveBg(c = activeCtx) {
+  const u = c.cur();
+  if (!u || u.busy || u.queue > 0) return;
+  if (c === activeCtx) stopDraw();
+  u.busy = true; u.failed = false;
+  u.status = window.webkit?.messageHandlers?.jawnzCut ? 'Hintergrund wird entfernt …' : 'KI-Modell wird geladen … (einmalig, kann etwas dauern)';
+  c.refresh();
   try {
-    u.status = window.webkit?.messageHandlers?.jawnzCut ? 'Hintergrund wird entfernt …' : 'KI-Modell wird geladen … (einmalig, kann etwas dauern)';
-    u.cut = await removeBackground(u.orig, (phase, frac) => {
+    await ensureFull(u);
+    const cut = await removeBackground(u.orig, (phase, frac) => {
       u.status = phase === 'download'
         ? `KI-Modell wird geladen … ${Math.round(frac * 100)} % (einmalig)`
         : 'Hintergrund wird entfernt …';
-      if (cur() === u) el().remove.textContent = u.status;
+      if (c.cur() === u) c.el.remove.textContent = u.status;
     }, false); // ohne Zuschnitt: bleibt deckungsgleich mit dem Ausgangsfoto
-    u.useCut = true;
-    if (u.cut.simple) toast('KI nicht erreichbar, einfache Methode benutzt. Zum Wiederholen: „Original anzeigen“, dann nochmal');
+    u.cut = cut; u.useCut = true; u.cleared = true; u.weak = !!cut.simple; u.shown = null;
+    u.history = []; u.fix = null; // „Zurück“ führt nie wieder zum Foto mit Hintergrund
+    if (cut.simple) toast('KI nicht erreichbar, einfache Methode benutzt. Du kannst es gleich nochmal versuchen');
   } catch (e) {
     console.error(e);
-    toast('Hintergrund konnte nicht entfernt werden');
+    u.failed = true;
+    toast(u.cleared ? 'Hintergrund konnte nicht entfernt werden' : 'Hintergrund nicht erkannt. Versuch es mit Internet nochmal oder nimm ein Foto vor ruhigem Hintergrund');
   }
-  u.busy = false;
-  if (cur() === u) activeCtx.refresh();
+  u.busy = false; u.status = null;
+  if (c.cur() === u) c.refresh();
 }
-bindTool('remove', doRemoveBg);
+bindTool('remove', () => doRemoveBg());
 // Marke, Größe und Zustand sind bei Teilen Pflicht; Sichtbarkeit ist vorausgewählt „Öffentlich“
 function upPriceValue() {
   const raw = $('upPrice').value.trim().replace(',', '.');
@@ -747,77 +810,44 @@ function upItemDetails() {
 }
 $('upAdd').addEventListener('click', async () => {
   const u = upCur;
+  if (!u || u.busy || u.queue > 0 || u.loading || u.saving) return;
+  if (!u.cleared) return toast('Erst muss der Hintergrund vom Titelbild entfernt sein');
   const coll = upColl();
   const det = upItemDetails();
   if (!det) return;
-  const res = await upResult(u);
-  const rec = {
-    id: uid(), name: $('upName').value.trim() || 'Neues Teil', category: $('uploadCategory').value,
-    blob: res.blob, created: Date.now(),
-  };
-  if (res.source) { rec.source = res.source; rec.srcBox = res.srcBox; }
-  Object.assign(rec, det);
-  const nt = $('upNote').value.trim();
-  if (nt) rec.note = nt;
-  if (!rec.color) applyColor(rec, await detectColor(res.blob)); // von Hand gewählte Farbe hat Vorrang
-  await dbPut(coll.store, rec);
-  coll.list.push(rec);
-  upAdded++;
-  nextUpload();
-});
-$('upSkip').addEventListener('click', () => nextUpload());
-
-// Alle übrigen Fotos auf einmal mit der gewählten Kategorie hinzufügen (optional mit Hintergrund-Entfernen)
-$('upAll').addEventListener('click', async () => {
-  const u = upCur;
-  if (u.busy) return;
-  const det = upItemDetails();
-  if (!det) return;
-  const category = $('uploadCategory').value;
-  const bgAll = $('upAllBg').checked;
-  const jobs = [
-    { name: $('upName').value.trim() || nameFromFile(u.file), res: await upResult(u), cut: u.useCut },
-    ...upQueue.map((file) => ({ file, name: nameFromFile(file) })),
-  ];
-  upQueue = [];
-  u.busy = true;
-  refreshUpload();
-  let failed = 0;
-  for (const [i, j] of jobs.entries()) {
-    $('upAll').textContent = `Wird hinzugefügt … ${i + 1}/${jobs.length}`;
-    try {
-      let blob = j.res ? j.res.blob : await shrink(j.file);
-      if (bgAll && !j.cut) {
-        try { blob = await removeBackground(blob); } catch (e) { failed++; } // bei Fehler: Original behalten
-      }
-      const rec = { id: uid(), name: j.name, category, blob, created: Date.now(), ...det };
-      if ($('upNote').value.trim()) rec.note = $('upNote').value.trim();
-      if (!rec.color) applyColor(rec, await detectColor(blob));
-      if (j.res && j.res.source) { rec.source = j.res.source; rec.srcBox = j.res.srcBox; }
-      const coll = upColl();
-      await dbPut(coll.store, rec);
-      coll.list.push(rec);
-      upAdded++;
-    } catch (e) {
-      console.error(e);
-      toast('Ein Foto konnte nicht geladen werden');
+  u.saving = true; refreshUpload();
+  try {
+    const res = await upResult(u);
+    // Erst jetzt, nach dem Freistellen, platzsparend umwandeln
+    const rec = {
+      id: uid(), name: $('upName').value.trim() || 'Neues Teil', category: $('uploadCategory').value,
+      blob: await toStore(res.blob), created: Date.now(),
+    };
+    if (res.source) { rec.source = await toStore(res.source); rec.srcBox = res.srcBox; }
+    if (u.extras.length) {
+      rec.extras = [];
+      for (const x of u.extras) rec.extras.push(await toStore(x)); // nacheinander, schont den Speicher
     }
+    Object.assign(rec, det);
+    const nt = $('upNote').value.trim();
+    if (nt) rec.note = nt;
+    if (!rec.color) applyColor(rec, await detectColor(rec.blob)); // von Hand gewählte Farbe hat Vorrang
+    await dbPut(coll.store, rec);
+    coll.list.push(rec);
+    endUpload();
+    toast('Teil hinzugefügt');
+    leaveAddPage();
+  } catch (e) {
+    console.error(e);
+    toast('Das Speichern hat nicht geklappt');
+    u.saving = false;
+    if (upCur === u) refreshUpload();
   }
-  u.busy = false;
-  await nextUpload(); // Warteschlange ist leer: schließt den Dialog und zeigt die Meldung
-  if (failed) toast(`Bei ${failed} Foto(s) konnte der Hintergrund nicht entfernt werden`);
 });
-upDlg.addEventListener('cancel', (e) => { if (upCur && upCur.busy) e.preventDefault(); });
-upDlg.addEventListener('close', () => { // Esc: Rest der Warteschlange verwerfen
-  if (!upCur) return;
-  URL.revokeObjectURL(upCur.url);
-  upCur = null; upQueue = []; upTotal = upDone = 0;
-  renderLists();
-  if (upAdded) toast(upAdded === 1 ? 'Teil hinzugefügt' : upAdded + ' Teile hinzugefügt');
-  leaveAddPage();
-  upAdded = 0;
-});
-$('addBack').addEventListener('click', () => { if (upDlg.open && !(upCur && upCur.busy)) upDlg.close(); }); // X verwirft die Warteschlange
+$('upSkip').addEventListener('click', () => endUpload());
+upDlg.addEventListener('cancel', (e) => { if (upCur && upCur.saving) e.preventDefault(); });
+upDlg.addEventListener('close', () => endUpload()); // Esc oder X: verwerfen
+$('addBack').addEventListener('click', () => { if (upDlg.open && !(upCur && upCur.saving)) upDlg.close(); }); // X verwirft das angefangene Teil
 $('fileInput').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
 const dz = $('dropzone');
 ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('over'); }));

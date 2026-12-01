@@ -178,10 +178,13 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
         <button class="btn back-btn" type="button" id="threadBack" aria-label="Zurück">Zurück</button>
         <button class="thread-who" type="button" id="threadWho"></button>
       </div>
-      <button class="thread-item" type="button" id="threadItemBox">
-        <span class="msg-thumb sm" id="threadThumb"></span>
-        <span class="thread-item-text"><b id="threadItem"></b><span class="muted small" id="threadAbout"></span></span>
-      </button>
+      <div class="thread-itemwrap" id="threadItemWrap">
+        <button class="thread-item" type="button" id="threadItemBox">
+          <span class="msg-thumb sm" id="threadThumb"></span>
+          <span class="thread-item-text"><b id="threadItem"></b><span class="muted small" id="threadAbout"></span></span>
+        </button>
+        <div class="thread-item-act" id="threadItemAct"></div>
+      </div>
       <div class="offer-card" id="threadOffer" hidden></div>
       <div class="thread-msgs" id="threadMsgs"></div>
       <p class="muted small" id="threadErr" hidden></p>
@@ -273,8 +276,10 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
     </div>
 <dialog id="uploadDialog" class="up-inline">
   <form method="dialog" onsubmit="return false">
-    <p class="muted small" id="upProgress"></p>
     <div class="up-preview"><div class="up-zoom"><img id="upPreview" alt=""></div></div>
+    <div class="photo-row" id="upPhotos"></div>
+    <p class="muted small" id="upBgNote"></p>
+    <p class="muted small photo-hint">Das erste Foto ist das Titelbild. Tippe ein anderes an, um es dazu zu machen.</p>
     <div class="rotate">
       <button class="icon" type="button" id="upRotL" title="90° nach links" aria-label="90° nach links">⟲</button>
       <input type="range" id="upAngle" min="-180" max="180" step="1" value="0" aria-label="Drehen">
@@ -331,13 +336,9 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
       <span class="muted small field-hint">Bei „Öffentlich“ und „Zum Verkauf“ sehen andere deine Notizen.</span>
     </label>
     <div class="add-actions">
-    <div class="batch" id="upBatch" hidden>
-      <label class="check"><input type="checkbox" id="upAllBg"> Bei allen den Hintergrund entfernen</label>
-      <button class="btn full" type="button" id="upAll">Alle hinzufügen</button>
-    </div>
     <div class="row up-actions">
       <span class="spacer"></span>
-      <button class="btn" type="button" id="upSkip">Überspringen</button>
+      <button class="btn" type="button" id="upSkip">Verwerfen</button>
       <button class="btn primary" type="button" id="upAdd">Hinzufügen</button>
     </div>
     </div>
@@ -419,6 +420,7 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
 <dialog id="itemDialog">
   <form method="dialog" id="itemForm">
     <div class="up-preview"><div class="up-zoom"><img id="itemPreview" alt=""></div></div>
+    <div class="photo-row" id="itViewPhotos" hidden></div>
     <div id="itView" class="item-view"></div>
     <!-- Bearbeiten: drei Reiter, nichts verschachtelt -->
     <div class="it-tabs" id="itTabs" role="tablist" aria-label="Bearbeiten">
@@ -444,7 +446,10 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
     </div>
     <div class="it-panel" data-panel="vis" role="tabpanel" id="itemVis" hidden></div>
     <div class="it-panel" data-panel="photo" role="tabpanel" id="itEdit" hidden>
-      <button class="btn full" type="button" id="itReplace">Foto ersetzen</button>
+      <h3 class="it-head">Fotos</h3>
+      <div class="photo-row" id="itPhotos"></div>
+      <input type="file" id="itMoreFile" accept="image/*" multiple hidden>
+      <button class="btn full" type="button" id="itReplace">Titelbild ersetzen</button>
       <input type="file" id="itReplaceFile" accept="image/*" hidden>
       <h3 class="it-head">Gerade drehen</h3>
       <div class="rotate">
@@ -509,16 +514,33 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
       <input type="text" id="intAmt" inputmode="decimal" autocomplete="off">
     </label>
     <p class="muted small" id="intAmtHint" hidden></p>
-    <label class="field">Nachricht (optional)
+    <label class="field"><span id="intMsgLbl">Nachricht (optional)</span>
       <input type="text" id="intMsg" maxlength="200">
     </label>
-    <p class="muted small">Dein Benutzername und die Nachricht gehen an die Person. Bezahlt wird nicht über JAWNZ.</p>
+    <p class="muted small"><span>Dein Benutzername und die Nachricht gehen an die Person.</span> <span id="intNoPay">Bezahlt wird nicht über JAWNZ.</span></p>
     <p class="pay-hint" id="intPayHint" hidden><b>Zahlung direkt zwischen euch.</b> JAWNZ ist nur Vermittler, es läuft kein Geld über JAWNZ. Ohne Käuferschutz gibt es bei Betrug kein Geld zurück. Empfohlen: PayPal „Waren und Dienstleistungen“.</p>
     <p class="auth-error" id="intError" role="alert"></p>
     <div class="row">
       <span class="spacer"></span>
       <button class="btn" type="button" id="intCancel">Abbrechen</button>
       <button class="btn primary" type="button" id="intSend">Senden</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="counterDialog">
+  <form method="dialog" onsubmit="return false">
+    <h2 id="cntTitle">Gegenangebot</h2>
+    <p class="muted" id="cntWhat"></p>
+    <label class="field">Dein Preis (€)
+      <input type="text" id="cntAmt" inputmode="decimal" autocomplete="off" enterkeyhint="send">
+    </label>
+    <p class="muted small" id="cntHint"></p>
+    <p class="auth-error" id="cntError" role="alert"></p>
+    <div class="row">
+      <span class="spacer"></span>
+      <button class="btn" type="button" id="cntCancel">Abbrechen</button>
+      <button class="btn primary" type="button" id="cntSend">Senden</button>
     </div>
   </form>
 </dialog>
@@ -744,6 +766,7 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
       <label class="set-toggle"><span><b>Bestellungen</b><small>Verkauft, Erhalt bestätigt, Reservierung aufgehoben</small></span><input type="checkbox" data-push="orders"></label>
       <label class="set-toggle"><span><b>Bewertungen</b><small>Wenn dich jemand bewertet</small></span><input type="checkbox" data-push="reviews"></label>
       <label class="set-toggle"><span><b>Neue Follower</b><small>Wenn dir jemand folgt</small></span><input type="checkbox" data-push="follows"></label>
+      <label class="set-toggle"><span><b>Kommentare</b><small>Wenn jemand dein Teil kommentiert oder dir antwortet</small></span><input type="checkbox" data-push="comments"></label>
       <label class="set-toggle"><span><b>Nachrichten vom JAWNZ-Team</b><small>Wichtige Hinweise zu deinem Konto</small></span><input type="checkbox" data-push="team"></label>
       <p class="pw-msg" id="pushMsg" role="status"></p>
     </div>
@@ -789,6 +812,7 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
           <li><b>Konto:</b> E-Mail-Adresse, Benutzername und Passwort. Das Passwort wird nur als Hash gespeichert. Die E-Mail-Adresse dient zur Bestätigung und zum Zurücksetzen des Passworts und ist für andere nicht sichtbar. Der Benutzername ist für andere sichtbar.</li>
           <li><b>Inhalte:</b> Fotos und Angaben zu deinen Teilen und Outfits sowie dein Profiltext (Über mich) und dein Profilbild. Neue Teile und Outfits sind auf „Öffentlich“ voreingestellt; du kannst das beim Anlegen und jederzeit danach auf „Privat“ stellen. Andere sehen Teile und Outfits, die auf „Öffentlich“ oder „Zum Verkauf“ stehen, bei solchen Teilen auch deine Notizen. Profiltext und Profilbild sind für andere immer sichtbar.</li>
           <li><b>Kommunikation:</b> Nachrichten und Fotos in Unterhaltungen sowie Meldungen. Sie sind nur für die Beteiligten und bei Meldungen für die Moderation sichtbar.</li>
+          <li><b>Kommentare:</b> Was du unter Teilen schreibst, mit Datum. Kommentare sind mit deinem Benutzernamen für alle sichtbar, die das Teil sehen können. Du kannst deine Kommentare jederzeit löschen; auch die Person, der das Teil gehört, und die Moderation können sie entfernen.</li>
           <li><b>Fehlerprotokoll:</b> Tritt in der App ein unerwarteter Fehler auf, werden die Fehlermeldung, die Stelle im Programm, die Seite (ohne Benutzernamen) und die App-Version an den Betreiber gesendet. Es werden keine Inhalte deines Schranks oder deiner Nachrichten mitgeschickt. Die Meldungen werden nach 30 Tagen gelöscht.</li>
           <li><b>Käufe und Bewertungen:</b> Kaufanfragen, Angebote mit Betrag und Status, die Bestätigung des Erhalts sowie Bewertungen (Sterne und Text). Bewertungen sind auf dem Profil des Bewerteten öffentlich, mit dem Benutzernamen des Bewertenden. Der Rest ist nur für die beiden Beteiligten und bei Meldungen für die Moderation sichtbar.</li>
           <li><b>Besitzerverlauf:</b> Wechselt ein Teil über Jawnz den Besitzer, werden Benutzername und Datum des bisherigen Besitzers im Verlauf des Teils gespeichert und auf der Seite des Teils öffentlich angezeigt. Auf Wunsch wird dein Name aus dem Verlauf entfernt (E-Mail an die Adresse im Impressum).</li>
@@ -985,6 +1009,15 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
   </form>
 </dialog>
 
+<dialog id="commentMenu" class="bsheet" aria-label="Kommentar">
+  <form method="dialog" onsubmit="return false">
+    <button class="btn full" type="button" id="cmShare">Teilen</button>
+    <button class="btn full" type="button" id="cmReport">Melden</button>
+    <button class="btn full danger" type="button" id="cmDelete">Löschen</button>
+    <button class="btn full" type="button" id="cmCancel">Abbrechen</button>
+  </form>
+</dialog>
+
 <div id="toast" class="toast" role="status"></div>
 <script src="errors.js"></script>
 <script src="i18n.js"></script>
@@ -995,6 +1028,7 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
 <script src="schatten.js"></script>
 <script src="core.js"></script>
 <script src="details.js"></script>
+<script src="comments.js"></script>
 <script src="imaging.js"></script>
 <script src="feed.js"></script>
 <script src="closet.js"></script>

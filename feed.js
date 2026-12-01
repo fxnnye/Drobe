@@ -162,6 +162,7 @@ function showView(name) {
   if (name === 'feed' && !keepFeed) loadFeed(true);
   if (name === 'saved') renderSaved();
   if (name === 'messages') Profile.leaveThread(), Profile.loadInbox(true);
+  else if (document.body.classList.contains('in-thread')) Profile.leaveThread(); // sonst bliebe die Menüleiste weg
   if (name === 'search') {
     if (phoneSearch() && (state.soStage === 'open' || (prev === 'search' && $('publicView').hidden))) resetSearch(); // nochmal auf „Suche“ tippen: zurück zum Start
     renderHistory(); runSearch();

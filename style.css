@@ -559,7 +559,7 @@ dialog.tooling .up-preview { position: sticky; top: 0; z-index: 3; box-shadow: 0
 #threadPane:not([hidden]) { display: flex; flex-direction: column; height: calc(100dvh - 150px); min-height: 360px; }
 .thread-form { position: sticky; bottom: calc(14px + env(safe-area-inset-bottom)); background: var(--bg); padding-top: 8px; }
 @media (max-width: 700px) {
-  body.in-thread .tabs { display: none; }
+  body.in-thread:not(.viewing-profile) .tabs { display: none; } /* Profil oder Teil aus dem Chat geöffnet: Menüleiste zurück, die Kaufleiste sitzt darauf */
   body.in-thread main { padding-bottom: 8px; }
   #threadPane:not([hidden]) { height: calc(100dvh - 110px); }
 }
@@ -893,6 +893,11 @@ textarea::placeholder { color: #a8a8a8; opacity: 1; }
 .thread-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; margin: 0 0 16px; border: 0; border-radius: var(--r-card); background: var(--gray); font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .thread-item:disabled { cursor: default; }
 .thread-item[hidden] { display: none; }
+.thread-itemwrap { position: relative; margin: 0 0 16px; } /* Knopf „Angebot machen“ liegt rechts im grauen Feld */
+.thread-itemwrap[hidden] { display: none; }
+.thread-itemwrap .thread-item { margin: 0; }
+.thread-item-act { position: absolute; top: 0; bottom: 0; right: 12px; display: flex; align-items: center; }
+.thread-item-act:empty { display: none; }
 .thread-item-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .thread-item-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-thumb.sm { width: 48px; height: 48px; flex: none; border-radius: 10px; background: var(--bg); }
@@ -1109,10 +1114,11 @@ input[type=checkbox], input[type=radio] { margin: 0; }
 
 /* Hinzufügen-Seite: eigene Kopfzeile (Schließen, Titel) ohne Logo, Abschnitte mit Überschriften */
 /* Logo nur im Feed; abseits von Feed und Profil gibt es keine sichtbare Kopfzeile mehr (Gäste behalten ihre Anmelde-Knöpfe) */
-@media (max-width: 700px) { .not-feed:not(.guest) .top h1 { display: none; } } /* am Computer und für Besucher bleibt das Logo oben */
+@media (max-width: 700px) { .not-feed:not(.guest, .viewing-own) .top h1 { display: none; } } /* am Computer und für Besucher bleibt das Logo oben */
 /* Am Handy bleibt von der Kopfzeile nur der Streifen für die Statusleiste; die untere Leiste gehört zur Kopfzeile und muss bleiben */
 @media (max-width: 700px) {
-  .not-feed:not(.guest) .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
+  .not-feed:not(.guest, .viewing-own) .top, .viewing-brand:not(.guest) .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
+  .viewing-brand:not(.guest) .top h1 { display: none; } /* Markenseite wie die Suche */
 }
 .add-bar { position: relative; display: flex; align-items: center; justify-content: center; min-height: 56px; margin: 0 0 var(--s-4, 16px); }
 .add-bar h2 { margin: 0; font-size: 17px; font-weight: 700; }
@@ -1169,7 +1175,7 @@ dialog { overscroll-behavior: contain; }
 /* Teile-Fotos sehen überall gleich aus: Weiß hinter dem Teil nimmt im hellen Design das Grau der Fläche an (Multiplizieren).
    Betrifft Karten (Feed, Suche, Schrank), Teil-Seite, eigenes Teil, Outfit-Baukasten und Nachrichten. Outfits stehen auf Weiß, dort ändert sich nichts. */
 .card.feed-card .img.feed-img, .outfits .card.feed-card .img.feed-img { background: var(--gray); }
-.item-photo img, .msg-thumb img { background: none; margin: 0; } /* ohne eigene Fläche, auch in Fenstern */
+.item-photo img, .msg-thumb img { background: none; margin: 0; max-height: none; } /* ohne eigene Fläche und ohne Höhengrenze, auch in Fenstern (sonst steht der Schatten neben dem Teil) */
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) :is(.card .img img, .item-photo img, #itemDialog:not(.tooling) .up-preview img, .pick img, .msg-thumb img) { mix-blend-mode: multiply; } }
 :root[data-theme="light"] :is(.card .img img, .item-photo img, #itemDialog:not(.tooling) .up-preview img, .pick img, .msg-thumb img) { mix-blend-mode: multiply; }
 /* Dunkles Design: Teile-Fotos stehen auf derselben Art heller Fläche wie im hellen Design. So fällt ein Foto mit
@@ -1296,6 +1302,10 @@ dialog.sheet .member .avatar { width: 56px; height: 56px; font-size: 22px; }
   .top > .menu { position: absolute; right: var(--pad-page); top: 0; bottom: 0; margin: auto 0; width: 52px; height: 52px; }
 }
 .offer-card[hidden] { display: none; }
+@media (max-width: 700px) { /* Angebot am Handy: Knöpfe füllen die Zeile, bei drei Knöpfen steht „Annehmen“ allein oben */
+  .offer-card .offer-actions .btn { flex: 1 1 40%; }
+  .offer-card .offer-actions .btn.primary:nth-last-child(3) { flex-basis: 100%; }
+}
 
 /* Handy, öffentliches Profil: Melden und Sperren beginnen links bündig mit dem Beschreibungstext (58 px wären Kante auf Textlinie, 5 px weiter links nach Wunsch) */
 
@@ -1552,7 +1562,7 @@ a.set-row { color: inherit; text-decoration: none; }
   .so-lens { display: block; flex: none; color: var(--muted); }
   .so-head .so-field input[type=text] { height: 100%; padding: 0 8px 0 10px; border-radius: 0; background: transparent; box-shadow: none; text-overflow: ellipsis; }
   .so-field .so-photo { width: var(--h-ctrl); height: var(--h-ctrl); border-radius: 999px; background: transparent; }
-  #view-search.so-results .so-head .so-back { display: inline-flex; align-items: center; justify-content: flex-start; flex: none; width: 32px; height: var(--h-ctrl); padding: 0 0 0 4px; border: 0; background: none; color: var(--text); cursor: pointer; }
+  #view-search.so-results .so-head .so-back, .brand-head .so-back { display: inline-flex; align-items: center; justify-content: flex-start; flex: none; width: 32px; height: var(--h-ctrl); margin: 0; padding: 0 0 0 4px; border: 0; background: none; color: var(--text); cursor: pointer; }
   #view-search.so-open .so-head .so-close { display: inline-flex; flex: none; padding: 0 16px; border-radius: 999px; }
   #view-search #searchMode { display: none; }
   #view-search.so-open #searchMode { display: flex; flex-wrap: nowrap; order: -1; gap: 0; margin: 0 calc(-1 * var(--pad-page)) var(--s-3); border-bottom: 1px solid var(--gray-hover); }
@@ -1563,7 +1573,13 @@ a.set-row { color: inherit; text-decoration: none; }
   .so-empty b { font-size: 20px; }
   .so-empty p { max-width: 320px; margin: 0; color: var(--muted); line-height: 1.4; }
   #view-search.so-photo-on #soFilters, #view-search.so-photo-on #memberResults, #view-search.so-photo-on #photoClose { display: none; }
+  .so-filters .brand-list { grid-column: 1 / -1; } /* Markenvorschläge über die ganze Breite unter den Filtern */
 }
+
+/* Markenseite: die Marke im Teil ist unterstrichen und antippbar (Fläche größer als das Wort), darunter Name und Filter */
+.brand-link { position: relative; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.brand-link::after { content: ''; position: absolute; inset: -12px -8px; }
+.brand-title { margin: 0 0 var(--s-3); overflow-wrap: anywhere; }
 
 /* Sprachwahl oben, nur im Browser (settings.js blendet sie ein): Weltkugel mit Kürzel, die Auswahlliste liegt unsichtbar darüber */
 .web-lang { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: var(--h-ctrl); margin-left: auto; padding: 0 14px; border-radius: var(--r-ctrl); background: var(--gray); font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -1695,6 +1711,7 @@ body:not(.guest) .web-lang { display: none; }
   /* Fenster: alle von unten, Knöpfe unten über die ganze Breite */
   dialog.bsheet .x-close { display: none; }
   dialog.bsheet .dlg-x { display: block; position: sticky; top: 0; z-index: 6; float: right; margin: -6px -8px 0 8px; background: var(--bg); }
+  dialog.sheet.bsheet .dlg-x { align-self: flex-end; } /* in Listen-Fenstern wirkt float nicht: ✕ trotzdem oben rechts */
   #itemDialog .dlg-x { position: absolute; top: 28px; right: 24px; float: none; margin: 0; background: color-mix(in srgb, var(--bg) 88%, transparent); box-shadow: 0 1px 6px rgba(0, 0, 0, .16); }
   #itemDialog:not(.viewing) .dlg-x, #itemDialog:not(.viewing)::before { display: none; }
   dialog.bsheet form > .row:last-child { flex-wrap: nowrap; }
@@ -1745,3 +1762,69 @@ body:not(.guest) .web-lang { display: none; }
 
 /* Begrüßung und neues Passwort lassen sich nicht wegziehen: also auch kein Zieh-Griff */
 @media (max-width: 700px) { #welcomeDialog.bsheet::before, #resetDialog.bsheet::before { display: none; } }
+
+/* Foto-Leiste: Titelbild zuerst, dann die weiteren Fotos (Hinzufügen, Bearbeiten, Ansicht des eigenen Teils) */
+.photo-row { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0 8px; padding: 6px 6px 2px 0; scrollbar-width: none; }
+.photo-row::-webkit-scrollbar { display: none; }
+.photo-row:empty, .photo-row[hidden] { display: none; }
+.photo-tile { position: relative; flex: none; width: 68px; }
+.photo-pick, .photo-add { display: block; width: 68px; height: 84px; padding: 0; border: 2px solid transparent; border-radius: 12px; background: var(--gray); overflow: hidden; cursor: pointer; color: var(--text); }
+.photo-pick:disabled { cursor: default; opacity: 1; }
+.photo-tile.on .photo-pick { border-color: var(--text); }
+.photo-row .photo-pick img { display: block; width: 100%; height: 100%; max-height: none; margin: 0; padding: 0; background: none; border-radius: 0; object-fit: cover; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.photo-row .photo-tile:first-child .photo-pick img { padding: 4px; object-fit: contain; } /* das freigestellte Titelbild ganz zeigen */
+.photo-label { display: block; margin-top: 4px; font-size: 11px; font-weight: 600; text-align: center; color: var(--muted); white-space: nowrap; }
+.photo-x { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; padding: 0; border: 2px solid var(--bg); border-radius: 50%; background: var(--text); color: var(--bg); font-size: 15px; line-height: 1; cursor: pointer; }
+.photo-x::after { content: ''; position: absolute; inset: -8px; } /* größere Tippfläche */
+.photo-add { border: 1.5px dashed var(--field); background: none; font-size: 28px; font-weight: 300; }
+#upBgNote:empty { display: none; }
+#itemDialog:not(.viewing) #itViewPhotos { display: none; }
+#itemDialog .up-preview img.plain { mix-blend-mode: normal !important; }
+
+/* Galerie auf der Teil-Seite */
+.gallery { min-width: 0; }
+.gal-view { position: relative; }
+.gal-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; border-radius: var(--r-card); }
+.gal-track::-webkit-scrollbar { display: none; }
+.gal-track > .item-photo { flex: 0 0 100%; width: 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.gal-dots { display: flex; justify-content: center; margin-top: 4px; }
+.gal-dot { width: 20px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.gal-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--field); }
+.gal-dot.on::before { background: var(--text); }
+.gal-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; padding: 0 0 4px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .92); color: #111; font-size: 24px; line-height: 1; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); cursor: pointer; }
+.gal-arrow[hidden] { display: none; }
+.gal-prev { left: 12px; }
+.gal-next { right: 12px; }
+@media (hover: none) { .gal-arrow { display: none; } }
+
+/* ---------- Kommentare unter einem Teil ---------- */
+.comments { margin: var(--s-4) 0; padding-top: var(--s-4); border-top: 1px solid var(--gray-hover); display: grid; gap: var(--s-3); }
+.item-facts + .comments { border-top: 0; padding-top: 0; } /* die letzte Zeile hat schon eine Linie */
+.comments h3 { margin: 0; font-size: 15px; }
+.com-count { font-weight: 400; }
+.com-all { justify-self: start; }
+.com-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
+.com { display: flex; gap: var(--s-2); align-items: flex-start; }
+.com-face { flex: none; padding: 0; border: 0; background: none; cursor: pointer; }
+.com-face .avatar { width: 32px; height: 32px; font-size: 14px; }
+.com-main { min-width: 0; }
+.com-text { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.com-user { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.com-meta { display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: center; font-size: 12px; }
+.com-action { min-height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.com-more { min-width: 32px; min-height: 28px; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; letter-spacing: 1px; cursor: pointer; }
+.com-focus { background: var(--gray); border-radius: 12px; padding: var(--s-2); margin: 0 calc(-1 * var(--s-2)); }
+#commentMenu { width: min(340px, 92vw); }
+#commentMenu form { display: grid; gap: var(--s-2); }
+#commentMenu .btn { margin: 0; }
+#commentMenu [hidden] { display: none; }
+.com-empty { margin: 0; }
+.com-form { display: flex; gap: var(--s-2); align-items: center; }
+.com-form input { flex: 1; min-width: 0; margin: 0; }
+.com-form .btn { flex: none; }
+.comments [hidden], .comments[hidden], .com-list:empty { display: none; }
+@media (max-width: 700px) {
+  /* Beim Schreiben macht die Kaufleiste Platz */
+  body.kb-open:has(#publicView:not([hidden]) .item-page[data-buy]) .buy-bar { display: none; }
+  #commentMenu { width: 100%; }
+}

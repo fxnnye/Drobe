@@ -4,6 +4,9 @@ fillSelect($('uploadCategory'));
 fillSelect($('itemCategory'));
 buildDetails($('itemMore'), $('itemVis'), 'itd', 'items');
 ['upBrand', 'itdbrand'].forEach((id) => brandSuggest($(id)));
+// Marke-Filter der Suche am Handy: dieselben Vorschläge wie beim Hochladen, ein Tipp zeigt sofort die Treffer
+brandSuggest($('fBrand'), phoneSearch);
+$('fBrand').addEventListener('brandtake', () => { $('fBrand').blur(); clearTimeout(searchTimer); runSearch(); });
 [['upSize', 'uploadCategory'], ['itdsize', 'itemCategory']].forEach(([id, cat]) => sizeSuggest($(id), cat));
 
 // Alte Kategorien umsortieren (z. B. Outerwear → Jacken, Oberteile → Shirts, Accessoires → Taschen)
@@ -252,7 +255,7 @@ document.querySelectorAll('dialog').forEach((d) => {
   }
   document.addEventListener('click', (e) => {
     const img = e.target.closest && e.target.closest('.item-photo img, .outfit-photo img');
-    if (img && img.src) open(img.currentSrc || img.src, img.alt);
+    if (img && img.src && !img.closest('dialog')) open(img.currentSrc || img.src, img.alt);
   });
 })();
 
@@ -349,8 +352,8 @@ document.querySelectorAll('dialog').forEach((d) => {
   }
 
   // 4) Fenster von unten (nur Handy): Griff oben, nach unten wegziehbar, Fenster ohne Aktion haben oben rechts ein ✕
-  ['oldItemDialog', 'ordersDialog', 'peopleDialog', 'reviewsDialog', 'reviewDialog', 'reportDialog', 'interestDialog', 'backupDialog',
-    'itemDialog', 'profileDialog', 'settingsDialog', 'colorsDialog', 'legalDialog', 'resetDialog', 'welcomeDialog'].forEach((id) => {
+  ['oldItemDialog', 'ordersDialog', 'peopleDialog', 'reviewsDialog', 'reviewDialog', 'reportDialog', 'interestDialog', 'counterDialog', 'backupDialog',
+    'itemDialog', 'profileDialog', 'settingsDialog', 'colorsDialog', 'legalDialog', 'resetDialog', 'welcomeDialog', 'commentMenu'].forEach((id) => {
     const d = $(id);
     if (!d) return;
     d.classList.add('bsheet');
@@ -419,7 +422,8 @@ document.querySelectorAll('dialog').forEach((d) => {
       if (kb > 120) { const m = document.querySelector('.thread-msgs'); if (m && document.body.classList.contains('in-thread')) m.scrollTop = m.scrollHeight; }
     };
     const sync = () => { if (!native) setKb(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))); };
-    window.JawnzKB = (h) => { native = true; setKb(Math.max(0, Number(h) || 0)); if (h > 120) window.scrollTo(0, 0); };
+    // Nur Chat und Suche stehen fest oben. Sonst (z. B. Kommentare) bleibt die Seite beim Feld, auch wenn die Tastatur wechselt.
+    window.JawnzKB = (h) => { native = true; setKb(Math.max(0, Number(h) || 0)); if (h > 120 && document.activeElement?.closest('.thread-form, .so-head')) window.scrollTo(0, 0); };
     vv.addEventListener('resize', sync);
     vv.addEventListener('scroll', sync);
   }

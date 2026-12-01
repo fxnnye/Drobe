@@ -12,6 +12,69 @@ function canvasBlob(canvas, type, q) {
   return new Promise((resolve) => canvas.toBlob(resolve, type, q));
 }
 
+/* ---------- Platzsparend speichern ---------- */
+// Beim Bearbeiten wird verlustfrei gearbeitet (PNG). Erst ganz zum Schluss, nach dem Freistellen, wird für das Speichern umgewandelt:
+// WebP ist viel kleiner und behält die Durchsichtigkeit. Kann der Browser selbst kein WebP erzeugen (Safari, iPhone), rechnet der
+// mitgelieferte Encoder (libwebp in vendor/webp, wird erst beim ersten Bedarf geladen). Lädt der nicht, werden Fotos ohne
+// durchsichtige Stellen als JPEG gespeichert; freigestellte Bilder bleiben PNG, damit der Hintergrund weg bleibt.
+let webpModule = null;
+function loadWebpEncoder() {
+  if (!webpModule) {
+    webpModule = (async () => {
+      const [{ default: factory }, res] = await Promise.all([import('./vendor/webp/webp_enc.js'), fetch('vendor/webp/webp_enc.wasm')]);
+      if (!res.ok) throw new Error('WebP-Encoder: ' + res.status);
+      return factory({ noInitialRun: true, wasmBinary: await res.arrayBuffer() });
+    })().catch((e) => { webpModule = null; throw e; }); // z. B. offline: beim nächsten Bild noch einmal
+  }
+  return webpModule;
+}
+// Einstellungen von libwebp (alle Felder sind Pflicht); Durchsichtigkeit bleibt in voller Güte
+const WEBP_OPTIONS = {
+  target_size: 0, target_PSNR: 0, method: 4, sns_strength: 50, filter_strength: 60, filter_sharpness: 0, filter_type: 1, partitions: 0,
+  segments: 4, pass: 1, show_compressed: 0, preprocessing: 0, autofilter: 0, partition_limit: 0, alpha_compression: 1, alpha_filtering: 1,
+  alpha_quality: 100, lossless: 0, exact: 0, image_hint: 0, emulate_jpeg_size: 0, thread_level: 0, low_memory: 0, near_lossless: 100,
+  use_delta_palette: 0, use_sharp_yuv: 0,
+};
+async function encodeWebp(canvas, q) {
+  const encoder = await loadWebpEncoder();
+  const { width, height } = canvas;
+  const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+  const out = encoder.encode(pixels, width, height, { ...WEBP_OPTIONS, quality: Math.round(q * 100) });
+  if (!out) throw new Error('WebP-Encoder: Fehler beim Umwandeln');
+  return new Blob([out], { type: 'image/webp' });
+}
+function isSolid(canvas) {
+  const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return false;
+  return true;
+}
+async function encodeSmall(canvas, q = 0.8) {
+  const own = await canvasBlob(canvas, 'image/webp', q);
+  if (own && own.type === 'image/webp') return own;
+  try { return await encodeWebp(canvas, q); } catch (e) { console.warn('Ohne WebP gespeichert', e); }
+  if (isSolid(canvas)) return canvasBlob(canvas, 'image/jpeg', Math.min(0.9, q + 0.04));
+  return canvasBlob(canvas, 'image/png');
+}
+// Fertiges Bild fürs Speichern umwandeln; wird es dadurch nicht kleiner, bleibt es, wie es ist
+async function toStore(blob) {
+  if (!blob || blob.type === 'image/webp') return blob;
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await loadImage(url);
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.getContext('2d').drawImage(img, 0, 0);
+    const out = await encodeSmall(c);
+    c.width = c.height = 0;
+    return out && out.size < blob.size ? out : blob;
+  } catch (e) {
+    console.warn('Bild bleibt unverändert', e);
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 
 /* ---------- Ähnliche Teile: Bild-Vektor (CLIP) im Browser berechnen ---------- */
 const EMBED_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2/+esm';
@@ -324,7 +387,7 @@ function cutOut(canvas, tol = 30) {
   return out;
 }
 
-// Verkleinert Uploads auf max. 1200px (Vollbild, WebP 0,80 mit Transparenz; nie hochskaliert), damit Speicher und Datenabruf klein bleiben
+// Verkleinert Uploads auf max. 1200px (nie hochskaliert). Das Ergebnis ist die Arbeitskopie (verlustfrei); umgewandelt wird erst beim Speichern (toStore)
 async function shrink(file, removeBg) {
   const src = URL.createObjectURL(file);
   try {
@@ -335,7 +398,7 @@ async function shrink(file, removeBg) {
     c.height = Math.round(img.naturalHeight * scale);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     if (removeBg) c = cutOut(c);
-    return (await canvasBlob(c, 'image/webp', 0.8)) || (await canvasBlob(c, 'image/png'));
+    return await canvasBlob(c, 'image/png');
   } finally {
     URL.revokeObjectURL(src);
   }

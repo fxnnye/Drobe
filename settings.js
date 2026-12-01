@@ -205,6 +205,7 @@ $('backupExport').onclick = async () => {
         id: i.id, name: i.name, category: i.category, created: i.created, scale: i.scale, note: i.note, image: await blobToDataUrl(i.blob),
         ...cleanDetails(i, 'items'),
         source: i.source ? await blobToDataUrl(i.source) : undefined, srcBox: i.source ? i.srcBox : undefined,
+        extras: i.extras && i.extras.length ? await Promise.all(i.extras.map(blobToDataUrl)) : undefined,
       }))),
       outfits: await Promise.all(outfits.map(async (o) => ({
         id: o.id, name: o.name, layers: o.layers, bg: o.bg || '#ffffff', created: o.created, thumb: await blobToDataUrl(o.thumb),
@@ -251,6 +252,10 @@ async function importBackup(file) {
     if (typeof i.source === 'string' && i.source.startsWith('data:image/') && i.srcBox && num(i.srcBox.x) && num(i.srcBox.y)) {
       rec.source = await dataUrlToBlob(i.source);
       rec.srcBox = { x: i.srcBox.x, y: i.srcBox.y };
+    }
+    if (Array.isArray(i.extras)) {
+      const more = i.extras.filter((x) => typeof x === 'string' && x.startsWith('data:image/')).slice(0, MAX_EXTRAS);
+      if (more.length) rec.extras = await Promise.all(more.map(dataUrlToBlob));
     }
     await dbPut('items', rec);
     items.push(rec);

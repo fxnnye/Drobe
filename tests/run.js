@@ -603,12 +603,14 @@ test('Englisch: Sätze mit Zahlen, Namen und Serverfehler', async () => {
     const tr = (x) => w.eval('trText(' + JSON.stringify(x) + ')');
     eq(tr('3 Teile hinzugefügt'), '3 items added');
     eq(tr('1 Teil'), '1 item'); eq(tr('5 Teile'), '5 items');
-    eq(tr('Foto 2 von 4'), 'Photo 2 of 4');
-    eq(tr('Wird hinzugefügt … 1/3'), 'Adding … 1/3');
+    eq(tr('Foto 2'), 'Photo 2');
+    eq(tr('Höchstens 8 Fotos je Teil'), 'At most 8 photos per item');
     eq(tr('Kein Zugriff.'), 'No access.');
     eq(tr('Das bist du selbst.'), 'That is you.');
     eq(tr('Annehmen'), 'Accept'); eq(tr('Als verkauft markieren'), 'Mark as sold');
     eq(tr('Angebot abgelehnt.'), 'Offer declined.');
+    eq([tr('Gegenangebot'), tr('Gegenangebot: 45,00 €.'), tr('Gegenangebot abgelehnt.')], ['Counter-offer', 'Counter-offer: 45,00 €.', 'Counter-offer declined.']);
+    eq(tr('Verkaufspreis 50,00 €, geboten wurden 40,00 €.'), 'Listed at 50,00 €, offered 40,00 €.');
     eq(tr('Aktuell gespeichert: 4 Teile, 2 Outfits.'), 'Currently saved: 4 items, 2 outfits.');
     eq(tr('24 Teile · 3 Outfits'), '24 items · 3 outfits');
     eq(tr('3 Teile · 1 fehlt · Öffentlich'), '3 items · 1 missing · Public');
@@ -706,6 +708,124 @@ test('Chat am Handy: bei offener Tastatur endet die Unterhaltung darüber, iOS h
   }
 });
 
+/* ---------- Gegenangebote im Chat ---------- */
+group('Angebote');
+// Unterhaltung mit nachgebautem Server: offer ist die aktuelle Antwort von thread_offer
+const withOffer = async (offer, fn) => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
+  const calls = [], state = { offer: { id: 'o1', status: 'open', amount: 40, price: 50, listing: 'active', item_id: 'x', by_seller: false, buyer: false, seller: false, can_offer: true, ...offer }, fail: null };
+  const sb = {
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (name === 'open_direct_chat') return { data: 'angebot-chat', error: null };
+      if (name === 'thread_offer') return { data: { ...state.offer }, error: null };
+      if (name === 'send_counter_offer') {
+        if (state.fail) return { data: null, error: { message: state.fail } };
+        delete state.offer.none;
+        Object.assign(state.offer, { id: 'o2', status: 'open', amount: args.p_amount, by_seller: true, can_offer: true });
+      }
+      return { data: [], error: null };
+    },
+  };
+  const card = d.getElementById('threadOffer');
+  const buttons = () => [...card.querySelectorAll('.offer-actions button')].map((b) => b.textContent);
+  const press = (label) => [...card.querySelectorAll('.offer-actions button')].find((b) => b.textContent === label).click();
+  try {
+    C.client = () => sb;
+    C.user = () => ({ id: 'me', name: 'ich' });
+    await W('Profile').openUserChat('mara');
+    ok(await until(() => (!card.hidden && card.textContent.length > 0) || d.getElementById('threadItemAct').children.length), 'Angebotskarte fehlt');
+    await fn({ d, w, calls, state, card, buttons, press });
+  } finally {
+    d.getElementById('counterDialog').close();
+    W('Profile').leaveThread();
+    card.replaceChildren(); card.hidden = true;
+    C.client = client; C.user = user; W('showView')(view);
+  }
+};
+
+test('Verkäufer: Annehmen, Gegenangebot, Ablehnen', () => withOffer({ seller: true }, async ({ d, calls, card, buttons, press }) => {
+  eq(buttons(), ['Annehmen', 'Gegenangebot', 'Ablehnen']);
+  press('Gegenangebot');
+  const dlg = d.getElementById('counterDialog'), amt = d.getElementById('cntAmt'), err = d.getElementById('cntError'), send = d.getElementById('cntSend');
+  ok(dlg.open, 'Fenster fehlt');
+  ok(d.getElementById('cntHint').textContent.includes('50,00') && d.getElementById('cntHint').textContent.includes('40,00'), 'Preise fehlen');
+  for (const [value, text] of [['', 'mindestens 1'], ['abc', 'mindestens 1'], ['0', 'mindestens 1'], ['50,01', 'nicht über']]) {
+    amt.value = value; send.click();
+    await until(() => err.textContent.includes(text));
+    ok(err.textContent.includes(text), 'Hinweis bei „' + value + '“: ' + err.textContent);
+  }
+  eq(calls.filter(([n]) => n === 'send_counter_offer').length, 0, 'ungültiger Preis wurde gesendet');
+  amt.value = '45,50'; send.click();
+  ok(await until(() => card.textContent.includes('Gegenangebot') && card.textContent.includes('45,50')), 'Gegenangebot fehlt in der Karte');
+  eq(calls.filter(([n]) => n === 'send_counter_offer').map(([, a]) => a.p_amount), [45.5]);
+  ok(await until(() => !dlg.open), 'Fenster bleibt offen');
+  eq(buttons(), ['Zurückziehen']);
+  ok(card.textContent.includes('Der Käufer hat noch nicht geantwortet.'));
+}));
+
+test('Gegenangebot: Fehler vom Server bleibt im Fenster stehen', () => withOffer({ seller: true }, async ({ d, state, press }) => {
+  state.fail = 'Das Teil ist gerade reserviert, verkauft oder nicht mehr im Angebot.';
+  press('Gegenangebot');
+  d.getElementById('cntAmt').value = '45'; d.getElementById('cntSend').click();
+  ok(await until(() => d.getElementById('cntError').textContent === state.fail), 'Fehler fehlt');
+  ok(d.getElementById('counterDialog').open);
+  eq(d.getElementById('cntSend').disabled, false);
+}));
+
+test('Käufer beantwortet das Gegenangebot', () => withOffer({ buyer: true, by_seller: true }, async ({ calls, card, buttons, press }) => {
+  eq(card.querySelector('b').textContent, 'Gegenangebot');
+  eq(buttons(), ['Annehmen', 'Ablehnen']);
+  press('Annehmen');
+  ok(await until(() => calls.some(([n, a]) => n === 'answer_offer' && a.p_offer === 'o1' && a.p_action === 'accept')), 'Annehmen kam nicht an');
+}));
+
+test('Käufer mit eigenem Angebot wartet nur', () => withOffer({ buyer: true }, async ({ card, buttons }) => {
+  eq(card.querySelector('b').textContent, 'Angebot');
+  eq(buttons(), ['Zurückziehen']);
+}));
+
+test('Gegenangebot-Knopf: auch nach Ablehnen, nicht bei reserviertem Teil oder vor der Datenbank-Änderung', async () => {
+  await withOffer({ seller: true, status: 'declined' }, async ({ buttons }) => eq(buttons(), ['Gegenangebot senden']));
+  await withOffer({ buyer: true, status: 'declined' }, async ({ buttons }) => eq(buttons(), []));
+  await withOffer({ seller: true, status: 'declined', listing: 'reserved', can_offer: false }, async ({ buttons }) => eq(buttons(), []));
+  await withOffer({ seller: true, can_offer: undefined }, async ({ buttons }) => eq(buttons(), ['Annehmen', 'Ablehnen']));
+});
+
+test('Verkäufer macht ein Angebot, auch ohne Angebot des Käufers und ohne Verkaufspreis', () => withOffer({ none: true, seller: true, id: undefined, amount: undefined, price: null, listing: undefined, status: undefined }, async ({ d, calls, card, buttons, press }) => {
+  ok(card.textContent.includes('Du kannst dem Käufer einen Preis vorschlagen.'), 'Hinweis fehlt');
+  eq(buttons(), ['Angebot machen']);
+  press('Angebot machen');
+  const dlg = d.getElementById('counterDialog'), err = d.getElementById('cntError');
+  ok(dlg.open, 'Fenster fehlt');
+  eq(d.getElementById('cntTitle').textContent, 'Angebot machen');
+  ok(d.getElementById('cntHint').textContent.includes('nicht zum Verkauf'), 'Hinweis zum Preis fehlt: ' + d.getElementById('cntHint').textContent);
+  d.getElementById('cntAmt').value = '100001'; d.getElementById('cntSend').click();
+  ok(await until(() => err.textContent.includes('100.000')), 'Obergrenze fehlt');
+  d.getElementById('cntAmt').value = '250'; d.getElementById('cntSend').click();
+  ok(await until(() => calls.some(([n, a]) => n === 'send_counter_offer' && a.p_amount === 250)), 'Angebot kam nicht an');
+  ok(await until(() => card.textContent.includes('Gegenangebot') && card.textContent.includes('250')), 'Angebot fehlt in der Karte');
+}));
+
+test('Computer: „Angebot machen“ sitzt rechts im grauen Feld mit dem Teil', async () => {
+  const width = frame.style.width;
+  frame.style.width = '1100px';
+  await new Promise((r) => setTimeout(r, 300));
+  try {
+    await withOffer({ none: true, seller: true, id: undefined, amount: undefined, price: null, listing: undefined, status: undefined }, async ({ d, card }) => {
+      const act = d.getElementById('threadItemAct'), item = d.getElementById('threadItemBox');
+      ok(await until(() => act.querySelector('button')), 'Knopf fehlt im grauen Feld');
+      eq(act.textContent, 'Angebot machen');
+      eq(card.hidden, true, 'eigene Karte sollte am Computer fehlen');
+      const a = act.getBoundingClientRect(), b = item.getBoundingClientRect();
+      ok(a.top >= b.top && a.bottom <= b.bottom, 'Knopf liegt nicht auf der Höhe des Felds');
+      ok(a.right <= b.right && a.right > b.right - 40, 'Knopf sitzt nicht rechts im Feld');
+      act.querySelector('button').click();
+      ok(d.getElementById('counterDialog').open, 'Fenster fehlt');
+    });
+  } finally { frame.style.width = width; }
+});
+
 /* ---------- Live: die echte Datenbank ohne Anmeldung ---------- */
 group('Live (ohne Anmeldung)');
 let API = null;
@@ -725,8 +845,9 @@ for (const [fn, args] of [
   ['my_threads', {}], ['my_follows', {}], ['my_followers', {}], ['my_username', {}], ['my_saves', {}], ['my_save_ids', {}], ['my_blocks', {}], ['my_interests', {}],
   ['is_admin', {}], ['has_role', { p_role: 'admin' }], ['admin_set_flex', { p_username: 'fxnnye', p_kind: 'item', p_id: 'x' }], ['admin_remove_flex', { p_entry: '00000000-0000-0000-0000-000000000000' }], ['answer_offer', { p_offer: '00000000-0000-0000-0000-000000000000', p_action: 'accept' }], ['admin_reports', {}], ['admin_errors', {}], ['admin_overview', {}], ['admin_members', {}], ['admin_set_ban', { p_username: 'x', p_ban: true }], ['admin_member_content', { p_username: 'x' }], ['admin_remove_content', { p_username: 'x', p_kind: 'items', p_id: 'x' }], ['admin_log_list', {}], ['admin_send_message', { p_username: 'x', p_text: 'x' }], ['admin_thread', { p_username: 'x' }], ['admin_member_id', { p_username: 'x' }], ['admin_delete_account', { p_username: 'x' }], ['admin_reports_for', { p_username: 'x' }], ['admin_legit_clear', { p_report: '00000000-0000-0000-0000-000000000000' }], ['admin_legit_clear_item', { p_username: 'x', p_id: 'x' }], ['admin_legit_list', {}], ['admin_legit_votes', { p_username: 'x', p_id: 'x' }], ['admin_legit_fake', { p_username: 'x', p_id: 'x' }], ['admin_listings', {}], ['admin_orders', {}], ['admin_open_transfers', {}], ['admin_order_chat', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_force_receipt', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_undo_sale', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_reviews', {}], ['admin_review_delete', { p_id: '00000000-0000-0000-0000-000000000000' }], ['admin_hidden_list', {}], ['admin_set_hidden', { p_username: 'x', p_kind: 'items', p_id: 'x', p_hidden: true }], ['admin_banned_list', {}], ['admin_flex_list', {}], ['admin_roles_list', {}], ['admin_set_role', { p_username: 'x', p_role: 'admin', p_grant: true }], ['delete_my_account', {}], ['my_profile_text', {}],
   ['update_my_profile', { p_bio: 'x', p_city: 'y' }], ['toggle_follow', { p_username: 'fxnnye' }], ['toggle_save', { p_username: 'fxnnye', p_item: 'x' }],
-  ['open_direct_chat', { p_username: 'fxnnye' }],
+  ['open_direct_chat', { p_username: 'fxnnye' }], ['send_counter_offer', { p_thread: '00000000-0000-0000-0000-000000000000', p_amount: 1 }],
   ['send_interest', { p_to: 'fxnnye', p_kind: 'interest', p_record_id: 'x' }], ['report_user', { p_username: 'fxnnye', p_reason: 'spam' }],
+  ['add_item_comment', { p_username: 'fxnnye', p_id: 'x', p_body: 'x' }], ['delete_item_comment', { p_comment: '00000000-0000-0000-0000-000000000000' }], ['report_comment', { p_comment: '00000000-0000-0000-0000-000000000000', p_reason: 'spam' }],
   ['set_block', { p_username: 'fxnnye', p_block: true }], ['send_reply', { p_interest: '00000000-0000-0000-0000-000000000000', p_body: 'x' }],
   ['thread_offer', { p_thread: '00000000-0000-0000-0000-000000000000' }], ['mark_sold', { p_item: 'x' }], ['release_listing', { p_item: 'x' }], ['answer_offer', { p_offer: '00000000-0000-0000-0000-000000000000', p_action: 'accept' }], ['item_vis', { p_id: 'x' }], ['item_price', { p_id: 'x' }], ['apply_row', { p_user: '00000000-0000-0000-0000-000000000000', p_kind: 'items', p_id: 'x', d: {}, p_updated: '2026-01-01T00:00:00Z' }],
   ['sync_pull', {}], ['sync_push', { p_kind: 'items', p_id: 'x', p_data: {} }], ['similar_public_items', { p_emb: '[]' }], ['find_public_items', { p_brand: 'a', p_query: 'b' }],
@@ -734,7 +855,7 @@ for (const [fn, args] of [
 
 test('Tabellen sind direkt nicht lesbar', async () => {
   const { url, key } = await api();
-  for (const t of ['records', 'items', 'outfits', 'profiles', 'interests', 'replies', 'thread', 'message', 'offer', 'offer_item', 'flex_week', 'flex_entry', 'reports', 'follows', 'saves', 'blocks', 'admins', 'client_errors']) {
+  for (const t of ['item_comment', 'records', 'items', 'outfits', 'profiles', 'interests', 'replies', 'thread', 'message', 'offer', 'offer_item', 'flex_week', 'flex_entry', 'reports', 'follows', 'saves', 'blocks', 'admins', 'client_errors']) {
     const r = await fetch(url + '/rest/v1/' + t + '?select=*&limit=1', { headers: { apikey: key } });
     const b = await r.json().catch(() => null);
     ok(r.status >= 400 || (Array.isArray(b) && b.length === 0), t + ' liefert Daten ohne Anmeldung');
@@ -879,6 +1000,86 @@ test('Suche am Handy: Suchfenster mit Reitern, Ergebnisse ohne Reiter, zurück u
     if (history === null) w.localStorage.removeItem('jawnz-search-history'); else w.localStorage.setItem('jawnz-search-history', history);
     W('showView')(view);
   }
+});
+
+test('Marke antippen: eigene Seite nur mit dieser Marke, weiter filterbar, Zurück führt zum Teil', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
+  const history = w.localStorage.getItem('jawnz-search-history');
+  const row = (id, brand, vis) => ({ username: 'mara', id, path: 'p' + id, name: 'Teil ' + id, category: 'Oberteile', brand, size: 'M', vis, price: vis === 'sale' ? 40 : null });
+  const found = [row('a', 'Stüssy', 'public'), row('b', 'stussy', 'sale'), row('c', 'Stüssy Sport', 'public')];
+  const calls = [];
+  const chain = () => new Proxy(function () {}, { get: (t, k) => (k === 'then' ? (res) => res({ data: null, error: null }) : chain()), apply: () => chain() });
+  const sb = {
+    rpc: async (n, args) => {
+      if (n === 'public_profile') return { data: { username: 'mara', items: [found[0]], outfits: [], showcase: [], followers: 0 }, error: null };
+      if (n === 'search_public_items') { calls.push(args); return { data: found.filter((r) => r.brand.toLowerCase().includes(args.p_brand)), error: null }; }
+      return { data: null, error: null };
+    },
+    from: () => chain(), storage: { from: () => ({ createSignedUrls: async (ps) => ({ data: ps.map((path) => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })) }) }) },
+  };
+  const q = (s) => [...d.querySelectorAll('#publicView ' + s)];
+  const cards = () => q('.brand-results .feed-card').length;
+  const set = (label, value) => { const n = d.querySelector('.brand-filters [aria-label="' + label + '"]'); n.value = value; n.dispatchEvent(new w.Event('input', { bubbles: true })); };
+  try {
+    C.client = () => sb; C.user = () => null;
+    w.localStorage.setItem('jawnz-search-history', '[]');
+    w.location.hash = '#/i/mara/a';
+    ok(await until(() => q('.brand-link').length === 1), 'Marke im Teil ist nicht antippbar');
+    q('.brand-link')[0].click();
+    ok(await until(() => cards() === 2), 'Treffer der Marke fehlen: ' + cards());
+    eq(w.location.hash, '#/m/St%C3%BCssy'); // beide Schreibweisen, nicht „Stüssy Sport“
+    const tab = () => [...d.querySelectorAll('.tab.active')].map((t) => t.dataset.view);
+    eq(tab(), ['search']);
+    set('Angebot', 'sale');
+    ok(await until(() => cards() === 1), 'Angebot filtert nicht');
+    set('Angebot', ''); set('Farbe', 'Schwarz'); set('Größe', 'M');
+    ok(await until(() => calls.some((a) => a.p_color === 'Schwarz' && a.p_size === 'M')), 'Farbe und Größe fehlen in der Abfrage');
+    ok(await until(() => cards() === 2));
+    q('.brand-results .img')[0].click();
+    ok(await until(() => q('.item-page').length === 1), 'Teil öffnet sich nicht');
+    q('.pub-back')[0].click();
+    ok(await until(() => cards() === 2), 'Zurück führt nicht zur Marke');
+    const values = () => [...d.querySelectorAll('.brand-filters select, .brand-filters input')].map((n) => n.value);
+    eq(values(), ['', 'Schwarz', 'M', 'Stüssy']);
+    // Am Handy wie die Suche: Zurück und Suchfeld oben, Marke vorausgewählt im Filter, mit Vorschlägen wie beim Hochladen
+    const head = q('.brand-head')[0];
+    ok(head && head.querySelector('.so-lens') && head.querySelector('.so-photo input') && !q('.brand-title').length, 'Suchleiste fehlt');
+    eq([head.querySelector('input[type=text]').value, head.querySelector('input[type=text]').placeholder], ['', '']); // im Suchfeld steht nichts
+    ok(w.getComputedStyle(head.querySelector('.so-back')).display !== 'none', 'Zurück fehlt');
+    set('Marke', 'stü');
+    ok(await until(() => cards() === 3), 'halb getippte Marke findet nicht alle passenden: ' + cards());
+    [...q('.brand-filters .brand-opt')].find((b) => b.textContent === 'Stüssy').click();
+    ok(await until(() => cards() === 2 && !q('.brand-filters .brand-opt').length), 'gewählter Vorschlag gilt nicht genau');
+    q('.pub-back')[0].click();
+    ok(await until(() => w.location.hash === '#/i/mara/a' && q('.item-page').length === 1), 'Zurück führt nicht zum Teil');
+    ok(await until(() => tab()[0] !== 'search' || W('state').view === 'search'), 'unterer Reiter bleibt auf Suche');
+    // Vorschlag in der Suche: öffnet dieselbe Seite ohne alte Filter und steht im Verlauf
+    w.location.hash = '';
+    ok(await until(() => d.getElementById('publicView').hidden));
+    const box = d.createElement('div');
+    W('renderSuggestions')([found[0]], 'stüs', box);
+    [...box.querySelectorAll('.so-suggest')].find((b) => b.textContent.includes('Marke')).click();
+    ok(await until(() => !d.getElementById('publicView').hidden && q('.brand-head').length === 1 && cards() === 2), 'Vorschlag öffnet die Marke nicht');
+    eq(values(), ['', '', '', 'Stüssy']);
+    eq(JSON.parse(w.localStorage.getItem('jawnz-search-history')), [{ q: 'Stüssy', mode: 'brand' }]);
+  } finally {
+    w.location.hash = ''; await new Promise((r) => setTimeout(r, 500));
+    C.client = client; C.user = user; W('showView')(view);
+    if (history === null) w.localStorage.removeItem('jawnz-search-history'); else w.localStorage.setItem('jawnz-search-history', history);
+  }
+});
+
+test('Suche am Handy: der Marke-Filter schlägt Marken vor wie beim Hochladen', () => {
+  const w = frame.contentWindow, d = w.document, input = d.getElementById('fBrand'), before = input.value;
+  const opts = () => [...d.querySelectorAll('#soFilters .brand-opt')].map((b) => b.textContent);
+  const shownResults = W('state').showResults;
+  try {
+    W('state').showResults = true; // die Filter gibt es nur bei den Ergebnissen
+    input.value = 'supr'; input.dispatchEvent(new w.Event('input', { bubbles: true }));
+    ok(opts().includes('Supreme'), opts().join(', '));
+    [...d.querySelectorAll('#soFilters .brand-opt')].find((b) => b.textContent === 'Supreme').click();
+    eq([input.value, opts()], ['Supreme', []]);
+  } finally { W('state').showResults = shownResults; input.value = before; W('runSearch')(); }
 });
 
 test('Sprachwahl oben: im Browser sichtbar, in der App nicht', () => {
@@ -1183,22 +1384,570 @@ test('Eigenes Profil: Beschreibung ist im Profilkopf sichtbar', async () => {
   }
 });
 
+/* ---------- Fotos: platzsparend speichern, mehrere je Teil, Titelbild immer freigestellt ---------- */
+group('Fotos');
+const noisy = () => png(240, 240, (c) => { const d = c.createImageData(240, 240); for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (Math.random() * 60 + 90) | 0; c.putImageData(d, 0, 0); });
+const cutPhoto = () => png(240, 240, (c) => { for (let y = 40; y < 200; y += 2) { c.fillStyle = 'rgb(' + y + ',40,90)'; c.fillRect(40, y, 160, 2); } });
+const alphaAt = async (blob, x, y) => { const img = await createImageBitmap(blob); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); return g.getImageData(x, y, 1, 1).data[3]; };
+test('Speichern als WebP: kleiner, Durchsichtiges bleibt durchsichtig', async () => {
+  const w = frame.contentWindow, solid = await noisy(), cut = await cutPhoto();
+  const a = await w.toStore(solid), b = await w.toStore(cut);
+  eq(a.type, 'image/webp'); ok(a.size < solid.size, 'nicht kleiner');
+  ok(b.size <= cut.size, 'Freisteller wurde größer');
+  eq(await alphaAt(b, 2, 2), 0, 'Ecke nicht durchsichtig');
+});
+// So verhält sich Safari: Wer WebP verlangt, bekommt PNG
+async function withoutOwnWebp(fn) {
+  const w = frame.contentWindow, proto = w.HTMLCanvasElement.prototype, orig = proto.toBlob;
+  proto.toBlob = function (cb, type, q) { return orig.call(this, cb, type === 'image/webp' ? 'image/png' : type, q); };
+  try { await fn(w); } finally { proto.toBlob = orig; }
+}
+test('Ohne eigenes WebP (Safari): der mitgelieferte Encoder erzeugt WebP mit richtigen Farben und Durchsichtigkeit', () => withoutOwnWebp(async (w) => {
+  const solid = await noisy(), a = await w.toStore(solid);
+  eq(a.type, 'image/webp'); ok(a.size < solid.size, 'nicht kleiner');
+  const b = await w.encodeSmall(await (async () => {
+    const c = w.document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'); g.fillStyle = 'rgb(200, 40, 90)'; g.fillRect(16, 16, 32, 32); return c;
+  })());
+  eq(b.type, 'image/webp');
+  eq(await alphaAt(b, 2, 2), 0, 'Ecke nicht durchsichtig');
+  const img = await createImageBitmap(b), c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const [r, gr, bl, al] = g.getImageData(32, 32, 1, 1).data;
+  ok(Math.abs(r - 200) < 12 && Math.abs(gr - 40) < 12 && Math.abs(bl - 90) < 12 && al === 255, 'Farbe falsch: ' + [r, gr, bl, al]);
+}));
+test('Lädt der Encoder nicht: Fotos als JPEG, Freisteller bleiben PNG mit Durchsichtigkeit', () => withoutOwnWebp(async (w) => {
+  const load = w.loadWebpEncoder;
+  w.loadWebpEncoder = async () => { throw new Error('offline'); };
+  try {
+    eq((await w.toStore(await noisy())).type, 'image/jpeg');
+    const b = await w.toStore(await cutPhoto());
+    eq(b.type, 'image/png'); eq(await alphaAt(b, 2, 2), 0);
+  } finally { w.loadWebpEncoder = load; }
+}));
+test('Beim Bearbeiten wird verlustfrei gearbeitet, umgewandelt erst am Ende', async () => {
+  const w = frame.contentWindow, small = await w.shrink(await noisy());
+  eq(small.type, 'image/png');
+  eq((await w.rotateBlob(small, 90)).type, 'image/png');
+});
+
+test('Vorschaubilder: auch bei leerem Schrank endet die Warteschlange', async () => {
+  const w = frame.contentWindow;
+  w.__saved = W('items').splice(0);
+  try {
+    W('tbQueue').push('weg-1', 'weg-2');
+    const run = w.tbWork();
+    eq(W('tbQueue').length, 0);
+    await run;
+  } finally { W('items').push(...w.__saved); delete w.__saved; }
+});
+
+// Eigene Test-Datenbank; Freistellen und Art-Erkennung sind ersetzt
+async function withPhotoApp(fn) {
+  const w = frame.contentWindow, d = w.document, before = W('db');
+  w.eval("openDb('jawnz-test-fotos').then((x) => { db = x; window.__testDb = true; })");
+  ok(await until(() => w.__testDb), 'Test-Datenbank ging nicht auf');
+  const cutFn = w.removeBackground, classify = w.classifyBlob, had = W('items').length;
+  const fake = { calls: [], fail: false };
+  const cut = await cutPhoto();
+  w.removeBackground = async (blob) => { fake.calls.push(blob); if (fake.fail) throw new Error('Hintergrund nicht erkannt'); return new w.Blob([cut], { type: 'image/png' }); };
+  w.classifyBlob = async () => ['Shirts', 1];
+  const files = async (n) => Promise.all(Array.from({ length: n }, async (_, i) => new w.File([await noisy()], 'foto' + (i + 1) + '.png', { type: 'image/png' })));
+  try { await fn({ w, d, fake, files, $: (id) => d.getElementById(id) }); }
+  finally {
+    w.endUpload();
+    if (d.getElementById('itemDialog').open) d.getElementById('itemDialog').close();
+    w.removeBackground = cutFn; w.classifyBlob = classify;
+    W('items').splice(had);
+    W('db').close(); delete w.__testDb; w.__before = before; w.eval('db = window.__before; delete window.__before');
+    w.indexedDB.deleteDatabase('jawnz-test-fotos');
+  }
+}
+test('Hinzufügen: mehrere Fotos werden ein Teil, ohne freigestelltes Titelbild geht nichts', () => withPhotoApp(async ({ w, fake, files, $ }) => {
+  const count = () => W('items').length, start = count();
+  const tiles = () => $('upPhotos').querySelectorAll('.photo-tile').length;
+  fake.fail = true;
+  await w.addFiles(await files(3));
+  ok(await until(() => $('upRemove').textContent === 'Erneut versuchen'), 'Freistellen startet nicht von selbst: ' + $('upRemove').textContent);
+  eq([tiles(), $('upRemove').hidden, $('upAdd').disabled], [3, false, true]);
+  ['upBrand', 'upSize'].forEach((id) => { $(id).value = 'M'; }); $('upCond').value = 'Gut';
+  $('upAdd').click();
+  await new Promise((r) => setTimeout(r, 300));
+  eq(count(), start, 'ohne Freistellen gespeichert');
+  fake.fail = false;
+  $('upRemove').click();
+  ok(await until(() => !$('upAdd').disabled), 'nach dem Freistellen nicht freigegeben');
+  eq([$('upRemove').hidden, $('upBatch'), $('upAll')], [true, null, null]);
+  $('upAdd').click();
+  ok(await until(() => count() === start + 1), 'Teil nicht gespeichert');
+  const rec = W('items')[start];
+  eq([rec.blob.type, rec.source.type, rec.extras.map((b) => b.type)], ['image/webp', 'image/webp', ['image/webp', 'image/webp']]);
+  eq(await alphaAt(rec.blob, 0, 0), 255, 'Titelbild nicht zugeschnitten');
+  eq($('uploadDialog').open, false);
+}));
+test('Hinzufügen: anderes Foto zum Titelbild machen stellt auch dieses frei, höchstens 8 Fotos', () => withPhotoApp(async ({ w, fake, files, $ }) => {
+  await w.addFiles(await files(10));
+  ok(await until(() => !$('upAdd').disabled), 'nicht fertig');
+  eq([$('upPhotos').querySelectorAll('.photo-tile').length, $('upPhotos').querySelectorAll('.photo-add').length], [8, 0]);
+  const second = W('upCur').extras[0], first = W('upCur').src;
+  $('upPhotos').querySelectorAll('.photo-pick')[1].click();
+  ok(await until(() => fake.calls.length === 2 && !$('upAdd').disabled), 'neues Titelbild nicht freigestellt');
+  eq([fake.calls[1] === second, W('upCur').extras[0] === first], [true, true]);
+  $('upPhotos').querySelector('.photo-x').click();
+  eq([$('upPhotos').querySelectorAll('.photo-tile').length, $('upPhotos').querySelectorAll('.photo-add').length], [7, 1]);
+}));
+test('Bearbeiten: neues Titelbild wird freigestellt, sonst kein Speichern; weitere Fotos dazunehmen', () => withPhotoApp(async ({ w, fake, files, $ }) => {
+  const rec = { id: 'foto-edit', name: 'Jacke', category: 'Jacken', blob: new w.Blob([await cutPhoto()], { type: 'image/png' }), created: 1, brand: 'Nike', size: 'M', cond: 'Gut' };
+  W('items').push(rec);
+  await W('rawPut')('items', rec);
+  const pick = async (input, n) => { const dt = new w.DataTransfer(); (await files(n)).forEach((f) => dt.items.add(f)); $(input).files = dt.files; $(input).dispatchEvent(new w.Event('change')); };
+  w.openItemDialog(rec);
+  $('itEditStart').click();
+  fake.fail = true;
+  await pick('itReplaceFile', 1);
+  ok(await until(() => $('itRemove').textContent === 'Erneut versuchen'), 'Ersatzfoto wird nicht von selbst freigestellt');
+  eq($('itemSave').disabled, true);
+  fake.fail = false;
+  $('itRemove').click();
+  ok(await until(() => !$('itemSave').disabled), 'Speichern bleibt gesperrt');
+  await pick('itMoreFile', 2);
+  ok(await until(() => $('itPhotos').querySelectorAll('.photo-tile').length === 3 && !$('itemSave').disabled), 'weitere Fotos fehlen');
+  $('itemSave').click();
+  ok(await until(() => rec.extras && rec.extras.length === 2 && !$('itemDialog').open), 'nicht gespeichert');
+  w.openItemDialog(rec);
+  eq([$('itViewPhotos').hidden, $('itViewPhotos').querySelectorAll('img').length], [false, 3]);
+  $('itViewPhotos').querySelectorAll('.photo-pick')[2].click();
+  eq($('itemPreview').classList.contains('plain'), true);
+}));
+test('Eigenes Teil: am Handy eine Seite wie bei anderen mit „Bearbeiten“ unten, am Computer das Fenster', async () => {
+  const w = frame.contentWindow, d = w.document, width = frame.style.width, P = W('Profile'), list = W('items');
+  const blob = await png(40, 40, (x) => { x.fillStyle = '#333'; x.fillRect(8, 8, 24, 24); });
+  const rec = { id: 'eigenes1', name: 'Jacke', category: 'Jacken', brand: 'Yeezy', size: 'XL', cond: 'Gut', price: 350, vis: 'sale', blob };
+  const wait = () => new Promise((r) => setTimeout(r, 400));
+  const dlg = d.getElementById('itemDialog');
+  const shut = () => { if (dlg.open) w.HTMLDialogElement.prototype.close.call(dlg); }; // ohne Ausfahr-Bewegung, die läuft im unsichtbaren Rahmen nicht sicher zu Ende
+  list.push(rec);
+  try {
+    frame.style.width = '390px'; await wait();
+    shut(); // Rest eines früheren Tests
+    P.showOwnItem(rec); await wait();
+    eq([w.location.hash, d.getElementById('itemDialog').open, d.body.classList.contains('viewing-own')], ['#/t/eigenes1', false, true]);
+    const view = d.getElementById('publicView'), bar = d.getElementById('buyBar');
+    eq([view.querySelector('.item-name').textContent, [...view.querySelectorAll('.item-sub span')].map((n) => n.textContent), !!view.querySelector('.pub-back')], ['Jacke', ['Yeezy', 'XL', 'Gut'], true]);
+    eq([[...bar.querySelectorAll('.btn')].map((b) => b.textContent), w.getComputedStyle(bar).position], [['Bearbeiten'], 'fixed']);
+    rec.name = 'Neue Jacke'; P.refreshOwnItem();
+    eq(view.querySelector('.item-name').textContent, 'Neue Jacke');
+    bar.querySelector('.btn').click(); await wait();
+    eq([d.getElementById('itemDialog').open, d.getElementById('itemDialog').classList.contains('viewing')], [true, false]);
+    shut(); await wait();
+    w.history.back(); await wait();
+    eq([view.hidden, d.body.classList.contains('viewing-own')], [true, false]);
+    frame.style.width = '1000px'; await wait();
+    P.showOwnItem(rec); await wait();
+    eq([w.location.hash, d.getElementById('itemDialog').open], ['', true]);
+  } finally {
+    shut();
+    if (w.location.hash) { w.history.replaceState(null, '', w.location.pathname + w.location.search); w.dispatchEvent(new w.HashChangeEvent('hashchange')); }
+    frame.style.width = width; list.splice(list.indexOf(rec), 1); await wait();
+  }
+});
+test('Anzeige-Fenster zum Chat: Foto füllt die Kachel, ✕ steht oben rechts', async () => {
+  const w = frame.contentWindow, d = w.document, width = frame.style.width, dlg = d.getElementById('oldItemDialog'), box = d.getElementById('oldItemBody');
+  const wait = () => new Promise((r) => setTimeout(r, 500));
+  try {
+    frame.style.width = '390px'; await wait();
+    const ph = d.createElement('div'), img = d.createElement('img');
+    ph.className = 'item-photo'; ph.append(img); box.replaceChildren(ph);
+    dlg.showModal(); await wait();
+    eq(Math.round(img.offsetHeight), Math.round(ph.clientHeight));
+    const x = dlg.querySelector('.dlg-x');
+    ok(x.offsetLeft > dlg.clientWidth / 2, '✕ steht links: ' + x.offsetLeft);
+  } finally { if (dlg.open) w.HTMLDialogElement.prototype.close.call(dlg); box.replaceChildren(); frame.style.width = width; await wait(); }
+});
+test('Abgleich: weitere Fotos hochladen, entfernen, auf neuem Gerät holen, mit dem Teil löschen', () => withPhotoApp(async ({ w }) => {
+  const code = await text('cloud.js');
+  w.eval(code.replace('const Cloud = (() => {', 'window.__sync = (() => {').replace('return { boot,', 'return { use: (c, u) => { sb = c; user = u; }, flush, pull, boot,'));
+  const C = w.__sync, store = new Map(), rows = new Map();
+  const sb = {
+    storage: { from: () => ({
+      upload: async (p, b) => { store.set(p, b); return { error: null }; },
+      download: async (p) => (store.has(p) ? { data: store.get(p), error: null } : { data: null, error: {} }),
+      remove: async (ps) => { ps.forEach((p) => store.delete(p)); return { error: null }; },
+    }) },
+    rpc: async (n, a) => {
+      if (n === 'sync_push') rows.set(a.p_id, JSON.parse(JSON.stringify(a.p_data)));
+      return { data: n === 'sync_pull' ? [...rows].map(([id, data]) => ({ kind: 'items', id, data })) : null, error: null };
+    },
+  };
+  const blob = (n) => new w.Blob(['x'.repeat(n)], { type: 'image/webp' });
+  const names = () => [...store.keys()].filter((k) => !k.endsWith('-t')).sort();
+  const get = () => W('tx')('items', 'readonly', (o) => o.get('f1'));
+  const send = async (op) => { C.queue('items', 'f1', op); await C.flush(); };
+  try {
+    C.use(sb, { id: 'u1', name: 'test' });
+    await W('rawPut')('items', { id: 'f1', blob: blob(10), extras: [blob(20), blob(30)], created: 1, updated: 1 });
+    await send('put');
+    eq(names(), ['u1/items-f1', 'u1/items-f1-p1', 'u1/items-f1-p2']);
+    eq([rows.get('f1').photos, 'extras' in rows.get('f1')], [['20', '30'], false]);
+    const rec = await get();
+    rec.extras = [rec.extras[1]]; rec.updated = 2;
+    await W('rawPut')('items', rec);
+    await send('put');
+    eq([names(), store.get('u1/items-f1-p1').size, rows.get('f1').photos], [['u1/items-f1', 'u1/items-f1-p1'], 30, ['30']]);
+    await W('rawDel')('items', 'f1');
+    await C.pull();
+    const back = await get();
+    eq([back.extras.map((b) => b.size), 'photos' in back], [[30], false]);
+    await W('rawDel')('items', 'f1');
+    await send('del');
+    eq(names(), []);
+  } finally {
+    C.use(null, null);
+    w.localStorage.removeItem('jawnz-pending-u1');
+    delete w.__sync;
+  }
+}));
+test('Teil-Seite: mehrere Fotos zum Wischen mit einem Punkt je Foto', () => {
+  const w = frame.contentWindow, d = w.document, host = d.createElement('div'), first = d.createElement('div');
+  first.className = 'item-photo'; host.append(first); d.body.append(host);
+  try {
+    const gif = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    w.photoGallery(first, [gif, gif], 'Jacke');
+    eq([host.querySelectorAll('.gal-track > .item-photo').length, host.querySelectorAll('.gal-dot').length, host.querySelectorAll('.gal-dot.on').length], [3, 3, 1]);
+    eq(host.querySelector('.gal-track > .item-photo') === first, true);
+  } finally { host.remove(); }
+});
+
+group('Kommentare');
+// Gespielter Server: merkt sich die Aufrufe und verwaltet die Kommentare wie Migration 0065
+function commentServer(list, opts = {}) {
+  const calls = [], state = { list: list.map((c, i) => ({ id: 'c' + i, at: new Date(Date.now() - (list.length - i) * 60000).toISOString(), mine: false, can_delete: false, ...c })), open: opts.open !== false };
+  const answer = () => ({ data: { open: state.open, total: state.list.length, list: state.list.slice() }, error: null });
+  const sb = {
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (opts.fail && name === 'item_comments') return { data: null, error: { message: 'function does not exist' } };
+      if (name === 'item_comments') return answer();
+      if (name === 'add_item_comment') { state.list.push({ id: 'neu' + calls.length, user: 'ich', body: args.p_body, at: new Date().toISOString(), mine: true, can_delete: true }); return answer(); }
+      if (name === 'delete_item_comment') { state.list = state.list.filter((c) => c.id !== args.p_comment); return { data: { ok: true }, error: null }; }
+      if (name === 'public_profile') return { data: { username: 'mara', items: [{ id: 'a', path: 'pa', name: 'Jacke', brand: 'Gucci', vis: 'public' }], outfits: [], showcase: [], followers: 0 }, error: null };
+      return { data: null, error: null };
+    },
+    storage: { from: () => ({ createSignedUrls: async (paths) => ({ data: paths.map((p) => ({ path: p, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })), error: null }), list: async () => ({ data: [], error: null }) }) },
+  };
+  return { sb, calls, state };
+}
+async function withComments(server, user, fn) {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, current = C.user;
+  const host = d.createElement('div'); d.body.append(host);
+  try {
+    C.client = () => server.sb;
+    C.user = () => user;
+    const box = W('commentsBox')('mara', 'a');
+    host.append(box);
+    await fn(box, d, w);
+  } finally { host.remove(); C.client = client; C.user = current; }
+}
+const ich = { id: 'me', name: 'ich' };
+const actions = (li) => [...li.querySelectorAll('.com-action')].map((b) => b.textContent);
+// Öffnet das Drei-Punkte-Fenster eines Kommentars und gibt die sichtbaren Knöpfe zurück
+function menu(d, li) {
+  li.querySelector('.com-more').click();
+  const dlg = d.getElementById('commentMenu');
+  ok(dlg.open, 'Fenster mit den Aktionen fehlt');
+  return [...dlg.querySelectorAll('.btn')].filter((b) => !b.hidden).map((b) => b.textContent);
+}
+const closed = async (d, id) => ok(await until(() => !d.getElementById(id).open), id + ' bleibt offen');
+test('Zeit unter einem Kommentar: gerade eben, Minuten, Stunden, Datum', () => {
+  const t = W('commentTime'), now = new Date(2026, 11, 1, 12, 0).getTime();
+  eq([t(now - 20000, now), t(now - 5 * 60000, now), t(now - 3 * 3600000, now), t(new Date(2026, 10, 2, 9, 0).getTime(), now)], ['gerade eben', '5 Min.', '3 Std.', '02.11.']);
+});
+test('Kommentare: die neuesten drei, „Alle ansehen“, drei Punkte mit passenden Aktionen, Text nie als HTML', async () => {
+  const server = commentServer([
+    { user: 'a', body: 'eins' }, { user: 'b', body: 'zwei' }, { user: 'c', body: '<img src=x onerror="window.__xss=1">' },
+    { user: 'ich', body: 'meins', mine: true, can_delete: true }, { user: 'd', body: 'fünf', can_delete: true },
+  ]);
+  await withComments(server, ich, async (box, d, w) => {
+    ok(await until(() => !box.hidden), 'Bereich bleibt verborgen');
+    eq(box.querySelectorAll('.com').length, 3);
+    eq(box.querySelector('h3').textContent, 'Kommentare · 5');
+    eq(box.querySelector('.com-all').textContent, 'Alle 5 Kommentare ansehen');
+    box.querySelector('.com-all').click();
+    const rows = [...box.querySelectorAll('.com')];
+    eq([rows.length, box.querySelector('.com-all').hidden], [5, true]);
+    eq(rows.map((li) => li.querySelector('.com-user').textContent), ['a', 'b', 'c', 'ich', 'd']);
+    eq(rows[2].querySelector('.com-text span').textContent, '<img src=x onerror="window.__xss=1">');
+    eq([rows[2].querySelectorAll('.com-text img').length, w.__xss], [0, undefined]);
+    eq([actions(rows[0]), actions(rows[3])], [['Antworten'], []]);
+    eq(box.querySelectorAll('.com-more').length, 5);
+    for (const [i, want] of [[0, ['Teilen', 'Melden', 'Abbrechen']], [3, ['Teilen', 'Löschen', 'Abbrechen']], [4, ['Teilen', 'Melden', 'Löschen', 'Abbrechen']]]) {
+      eq(menu(d, rows[i]), want, 'Kommentar ' + i);
+      d.getElementById('cmCancel').click();
+      await closed(d, 'commentMenu');
+    }
+  });
+});
+test('Kommentar schreiben: leer geht nicht, Enter sendet, Antworten setzt den Namen davor', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Hallo' }]);
+  await withComments(server, ich, async (box, d, w) => {
+    ok(await until(() => !box.hidden), 'Bereich bleibt verborgen');
+    const input = box.querySelector('.com-form input'), send = box.querySelector('.com-send');
+    const type = (v) => { input.value = v; input.dispatchEvent(new w.Event('input')); };
+    eq(send.disabled, true);
+    type('   ');
+    eq(send.disabled, true);
+    input.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    ok(!server.calls.some(([n]) => n === 'add_item_comment'), 'leerer Kommentar wurde gesendet');
+    box.querySelector('.com-action').click();
+    eq([input.value, send.disabled], ['@mara ', false]);
+    type('@mara  sehr schön ');
+    input.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    ok(await until(() => box.querySelectorAll('.com').length === 2), 'neuer Kommentar fehlt');
+    eq(server.calls.find(([n]) => n === 'add_item_comment')[1], { p_username: 'mara', p_id: 'a', p_body: '@mara  sehr schön' });
+    eq([input.value, send.disabled, box.querySelector('.com-empty').hidden], ['', true, true]);
+  });
+});
+test('Kommentar löschen fragt vorher nach', async () => {
+  const server = commentServer([{ user: 'ich', body: 'weg damit', mine: true, can_delete: true }]);
+  await withComments(server, ich, async (box, d) => {
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    const remove = async () => { menu(d, box.querySelector('.com')); d.getElementById('cmDelete').click(); await closed(d, 'commentMenu'); };
+    await remove();
+    ok(d.getElementById('confirmDialog').open, 'keine Rückfrage');
+    d.getElementById('confirmNo').click();
+    ok(!server.calls.some(([n]) => n === 'delete_item_comment'), 'trotz Nein gelöscht');
+    await new Promise((r) => setTimeout(r, 50)); // das Schließen der Rückfrage meldet sich erst danach
+    await remove();
+    d.getElementById('confirmYes').click();
+    ok(await until(() => box.querySelectorAll('.com').length === 0), 'Kommentar noch da');
+    eq(box.querySelector('.com-empty').hidden, false);
+  });
+});
+test('Kommentar melden: geht an report_comment und verschwindet für mich', async () => {
+  const server = commentServer([{ user: 'mara', body: 'blöd' }]);
+  await withComments(server, ich, async (box, d) => {
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    menu(d, box.querySelector('.com'));
+    d.getElementById('cmReport').click();
+    ok(d.getElementById('reportDialog').open, 'Meldefenster fehlt');
+    d.getElementById('repReason').value = 'belaestigung';
+    d.getElementById('repSend').click();
+    ok(await until(() => box.querySelectorAll('.com').length === 0), 'gemeldeter Kommentar noch sichtbar');
+    eq(server.calls.find(([n]) => n === 'report_comment')[1], { p_comment: 'c0', p_reason: 'belaestigung', p_note: null });
+    ok(!server.calls.some(([n]) => n === 'report_user'), 'als Person gemeldet');
+  });
+});
+test('Kommentar teilen: Link führt genau zu diesem Kommentar, ohne Teilen-Fenster wird kopiert', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Hallo' }]);
+  await withComments(server, ich, async (box, d, w) => {
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    const shared = [], copied = [];
+    const share = async () => { menu(d, box.querySelector('.com')); d.getElementById('cmShare').click(); await closed(d, 'commentMenu'); };
+    Object.defineProperty(w.navigator, 'share', { configurable: true, value: async (x) => { shared.push(x); } });
+    Object.defineProperty(w.navigator, 'clipboard', { configurable: true, value: { writeText: async (x) => { copied.push(x); } } });
+    try {
+      await share();
+      const url = w.location.origin + w.location.pathname + '#/i/mara/a/k/c0';
+      eq([shared, copied], [[{ url }], []]);
+      Object.defineProperty(w.navigator, 'share', { configurable: true, value: undefined });
+      await share();
+      ok(await until(() => copied.length === 1), 'nicht kopiert');
+      eq([copied[0], d.getElementById('toast').textContent], [url, 'Link kopiert']);
+    } finally { delete w.navigator.share; delete w.navigator.clipboard; }
+  });
+});
+test('Geteilte Links zeigen in der iPhone-App auf jawnz.de', () => {
+  const base = W('shareBase');
+  eq([base({ protocol: 'capacitor:', origin: 'capacitor://localhost', pathname: '/' }, true), base({ protocol: 'https:', origin: 'https://localhost', pathname: '/' }, true),
+    base({ protocol: 'https:', origin: 'https://jawnz.de', pathname: '/' }, false)], ['https://jawnz.de/', 'https://jawnz.de/', 'https://jawnz.de/']);
+});
+test('Privates Teil: Kommentar lässt sich löschen, aber nicht teilen', async () => {
+  const server = commentServer([{ user: 'mara', body: 'alt', can_delete: true }], { open: false });
+  await withComments(server, ich, async (box, d) => {
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    eq(menu(d, box.querySelector('.com')), ['Melden', 'Löschen', 'Abbrechen']);
+    d.getElementById('cmCancel').click();
+    await closed(d, 'commentMenu');
+  });
+});
+test('Link auf einen Kommentar: alle aufgeklappt, der gemeinte hervorgehoben', async () => {
+  const server = commentServer([1, 2, 3, 4, 5].map((n) => ({ user: 'u' + n + 'x', body: 'Nummer ' + n })));
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user;
+  try {
+    C.client = () => server.sb;
+    C.user = () => ich;
+    w.location.hash = '#/i/mara/a/k/c1';
+    ok(await until(() => d.querySelector('#publicView .com-focus')), 'Kommentar nicht hervorgehoben');
+    eq([d.querySelectorAll('#publicView .com').length, d.querySelector('#publicView .com-focus .com-text span').textContent], [5, 'Nummer 2']);
+    w.location.hash = '#/i/mara/a/k/gibt-es-nicht';
+    ok(await until(() => d.getElementById('toast').textContent === 'Diesen Kommentar gibt es nicht mehr.'), 'kein Hinweis');
+    eq(d.querySelectorAll('#publicView .com-focus').length, 0);
+  } finally {
+    w.location.hash = '';
+    C.client = client; C.user = user;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+});
+test('Ohne Anmeldung lesen, aber nicht schreiben', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Hallo' }]);
+  await withComments(server, null, async (box, d) => {
+    ok(await until(() => !box.hidden), 'Bereich bleibt verborgen');
+    eq([box.querySelector('.com-form').hidden, box.querySelector('.com-login').hidden], [true, false]);
+    eq(menu(d, box.querySelector('.com')), ['Teilen', 'Abbrechen']);
+    d.getElementById('cmCancel').click();
+    await closed(d, 'commentMenu');
+  });
+});
+test('Kommentare bleiben weg: privates Teil ohne Kommentare oder Migration fehlt', async () => {
+  for (const server of [commentServer([], { open: false }), commentServer([{ user: 'a', body: 'x' }], { fail: true })]) {
+    await withComments(server, ich, async (box, d, w) => {
+      ok(await until(() => server.calls.some(([n]) => n === 'item_comments')), 'nicht geladen');
+      await new Promise((r) => setTimeout(r, 50));
+      eq([box.hidden, w.getComputedStyle(box).display], [true, 'none']);
+    });
+  }
+});
+test('Teil-Seite zeigt die Kommentare unter dem Teil', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Meins' }]);
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user;
+  try {
+    C.client = () => server.sb;
+    C.user = () => ich;
+    w.location.hash = '#/i/mara/a';
+    // erst warten, bis diese Seite lädt (sonst zählt noch die vorige)
+    ok(await until(() => server.calls.some(([n]) => n === 'item_comments') && d.querySelector('#publicView .item-info .comments:not([hidden]) .com')), 'Kommentare fehlen auf der Teil-Seite');
+    eq(server.calls.find(([n]) => n === 'item_comments')[1], { p_username: 'mara', p_id: 'a' });
+  } finally {
+    w.location.hash = '';
+    C.client = client; C.user = user;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+});
+test('Eigenes Teil: Kommentare stehen auch in meiner Ansicht', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Schön', can_delete: true }]);
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user;
+  try {
+    C.client = () => server.sb;
+    C.user = () => ich;
+    W('buildItemView')({ id: 'a', name: 'Jacke', category: 'Jacken' });
+    ok(await until(() => d.querySelector('#itView .comments .com')), 'Kommentare fehlen');
+    eq(server.calls.find(([n]) => n === 'item_comments')[1], { p_username: 'ich', p_id: 'a' });
+  } finally { d.getElementById('itView').replaceChildren(); C.client = client; C.user = user; }
+});
+test('Eigene Teil-Seite am Handy: Kommentare stehen ganz unten', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Stark', can_delete: true }]);
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, list = W('items'), width = frame.style.width;
+  const blob = await png(40, 40, (x) => { x.fillStyle = '#333'; x.fillRect(8, 8, 24, 24); });
+  const rec = { id: 'eigenes2', name: 'Jacke', category: 'Jacken', vis: 'public', blob };
+  list.push(rec);
+  try {
+    frame.style.width = '390px'; await new Promise((r) => setTimeout(r, 400));
+    C.client = () => server.sb;
+    C.user = () => ich;
+    W('Profile').showOwnItem(rec);
+    // auf den eigenen Aufruf warten, sonst zählt noch die vorige Seite
+    ok(await until(() => server.calls.some(([n]) => n === 'item_comments') && d.querySelector('#publicView .item-info > .comments:last-child .com')), 'Kommentare fehlen auf der eigenen Seite');
+    eq(server.calls.find(([n]) => n === 'item_comments')[1], { p_username: 'ich', p_id: 'eigenes2' });
+  } finally {
+    if (w.location.hash) { w.history.replaceState(null, '', w.location.pathname + w.location.search); w.dispatchEvent(new w.HashChangeEvent('hashchange')); }
+    C.client = client; C.user = user; frame.style.width = width; list.splice(list.indexOf(rec), 1);
+    await new Promise((r) => setTimeout(r, 400));
+  }
+});
+test('iPhone-App: Tastaturwechsel lässt die Seite beim Kommentarfeld, im Chat geht sie nach oben', () => {
+  const w = frame.contentWindow, d = w.document, scrollTo = w.scrollTo, calls = [];
+  const plain = d.createElement('input'), form = d.createElement('div'), chat = d.createElement('input');
+  form.className = 'thread-form'; form.append(chat); d.body.append(plain, form);
+  try {
+    w.scrollTo = (...a) => calls.push(a);
+    plain.focus(); w.JawnzKB(300);
+    eq(calls.length, 0);
+    chat.focus(); w.JawnzKB(300);
+    eq(calls, [[0, 0]]);
+  } finally { chat.blur(); w.JawnzKB(0); w.scrollTo = scrollTo; plain.remove(); form.remove(); }
+});
+test('Teil aus dem Chat geöffnet: Menüleiste bleibt da, die Kaufleiste sitzt fest darauf', async () => {
+  const w = frame.contentWindow, d = w.document, b = d.body, width = frame.style.width, view = w.eval('state.view');
+  const wait = () => new Promise((r) => setTimeout(r, 400));
+  const shown = () => w.getComputedStyle(d.querySelector('nav.tabs')).display !== 'none';
+  try {
+    frame.style.width = '390px'; await wait();
+    b.classList.add('in-thread');
+    eq(shown(), false);
+    b.classList.add('viewing-profile');
+    eq(shown(), true);
+    b.classList.remove('viewing-profile');
+    W('showView')('feed'); // die Tests laufen ohne Anmeldung, Feed ist immer offen
+    eq([b.classList.contains('in-thread'), shown()], [false, true]);
+  } finally { b.classList.remove('in-thread', 'viewing-profile'); W('showView')(view); frame.style.width = width; await wait(); }
+});
+test('Fremdes Teil: Kaufen nur bei „Zum Verkauf“, sonst nur eine Nachricht zum Teil', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, width = frame.style.width;
+  const calls = []; let threads = [];
+  const items = [{ id: 'nur', path: 'p1', name: 'Jacke', vis: 'public' }, { id: 'kauf', path: 'p2', name: 'Hose', vis: 'sale', price: 40 }];
+  const sb = {
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (name === 'public_profile') return { data: { username: 'mara', items, outfits: [], showcase: [], followers: 0 }, error: null };
+      if (name === 'my_threads') return { data: threads, error: null };
+      return { data: null, error: null };
+    },
+    storage: { from: () => ({ createSignedUrls: async (paths) => ({ data: paths.map((p) => ({ path: p, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })), error: null }), list: async () => ({ data: [], error: null }) }) },
+  };
+  const wait = () => new Promise((r) => setTimeout(r, 500));
+  const $ = (id) => d.getElementById(id);
+  const go = () => $('buyBar').querySelector('.btn.primary');
+  const sent = () => calls.filter(([n]) => n === 'send_interest' || n === 'send_reply');
+  const shut = () => { if ($('interestDialog').open) w.HTMLDialogElement.prototype.close.call($('interestDialog')); };
+  try {
+    frame.style.width = '390px';
+    C.client = () => sb; C.user = () => ich;
+    w.location.hash = '#/i/mara/kauf';
+    ok(await until(() => go() && go().textContent === 'Kaufanfrage senden'), 'Kaufknopf fehlt');
+    w.location.hash = '#/i/mara/nur';
+    ok(await until(() => go() && go().textContent === 'Nachricht schicken'), 'Nachrichtknopf fehlt');
+    go().click();
+    eq([$('intTitle').textContent, $('intMsgLbl').textContent, $('intAmtWrap').hidden, $('intPayHint').hidden, $('intNoPay').hidden], ['Nachricht schicken', 'Nachricht', true, true, true]);
+    $('intSend').click(); await wait();
+    eq([$('intError').textContent, sent().length], ['Bitte schreib etwas.', 0]);
+    $('intMsg').value = 'Welche Maße?'; $('intSend').click();
+    ok(await until(() => sent().length === 1), 'nicht gesendet');
+    eq(sent()[0], ['send_interest', { p_to: 'mara', p_kind: 'interest', p_record_id: 'nur', p_message: 'Welche Maße?', p_ref_item: null }]);
+    await wait(); shut();
+    threads = [{ id: 't1', kind: 'interest', mine: true, other: 'mara', record_id: 'nur' }];
+    w.location.hash = '#/i/mara/nur';
+    ok(await until(() => go() && go().textContent === 'Nachricht schicken'), 'Nachrichtknopf fehlt');
+    go().click(); $('intMsg').value = 'Noch eine Frage'; $('intSend').click();
+    ok(await until(() => sent().length === 2), 'zweite Nachricht nicht gesendet');
+    eq(sent()[1], ['send_reply', { p_interest: 't1', p_body: 'Noch eine Frage', p_image: null }]);
+    await wait();
+  } finally {
+    shut();
+    C.client = client; C.user = user;
+    if (w.location.hash) { w.history.replaceState(null, '', w.location.pathname + w.location.search); w.dispatchEvent(new w.HashChangeEvent('hashchange')); }
+    W('showView')('feed'); frame.style.width = width; await wait();
+  }
+});
+
 /* ---------- Lauf ---------- */
 (async () => {
   await ready;
   let pass = 0, fail = 0, last = null, box = null;
-  for (const t of tests) {
+  const only = new URLSearchParams(location.search).get('nur'); // z. B. ?nur=Fotos: nur diesen Abschnitt
+  for (const t of tests.filter((x) => !only || x.section === only)) {
     if (t.section !== last) { last = t.section; const h = document.createElement('h2'); h.textContent = t.section; out.append(h); }
     const row = document.createElement('div');
     row.className = 't';
     try { await t.fn(); row.classList.add('pass'); row.textContent = t.name; pass++; }
     catch (e) { row.classList.add('fail'); row.textContent = t.name; const w = document.createElement('span'); w.className = 'why'; w.textContent = e.message; row.append(w); fail++; }
     out.append(row);
-    results.push({ section: t.section, name: t.name, ok: row.classList.contains('pass') });
+    results.push({ section: t.section, name: t.name, ok: row.classList.contains('pass'), why: row.querySelector('.why')?.textContent || '' });
   }
   const sum = document.getElementById('sum');
   sum.className = 'sum ' + (fail ? 'bad' : 'ok');
   sum.textContent = fail ? fail + ' von ' + (pass + fail) + ' Tests fehlgeschlagen' : 'Alle ' + pass + ' Tests bestanden';
   document.title = (fail ? 'FAIL ' : 'PASS ') + pass + '/' + (pass + fail);
   window.__results = { pass, fail, results };
+  // Für die Prüfung vor dem Commit (.githooks/pre-commit): Ergebnis an deren kleinen Server melden
+  if (new URLSearchParams(location.search).has('report')) fetch('/__result', { method: 'POST', body: JSON.stringify({ pass, fail, failed: results.filter((r) => !r.ok) }) });
 })();
