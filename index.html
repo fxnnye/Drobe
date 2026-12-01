@@ -273,8 +273,10 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
     </div>
 <dialog id="uploadDialog" class="up-inline">
   <form method="dialog" onsubmit="return false">
-    <p class="muted small" id="upProgress"></p>
     <div class="up-preview"><div class="up-zoom"><img id="upPreview" alt=""></div></div>
+    <div class="photo-row" id="upPhotos"></div>
+    <p class="muted small" id="upBgNote"></p>
+    <p class="muted small photo-hint">Das erste Foto ist das Titelbild. Tippe ein anderes an, um es dazu zu machen.</p>
     <div class="rotate">
       <button class="icon" type="button" id="upRotL" title="90° nach links" aria-label="90° nach links">⟲</button>
       <input type="range" id="upAngle" min="-180" max="180" step="1" value="0" aria-label="Drehen">
@@ -331,13 +333,9 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
       <span class="muted small field-hint">Bei „Öffentlich“ und „Zum Verkauf“ sehen andere deine Notizen.</span>
     </label>
     <div class="add-actions">
-    <div class="batch" id="upBatch" hidden>
-      <label class="check"><input type="checkbox" id="upAllBg"> Bei allen den Hintergrund entfernen</label>
-      <button class="btn full" type="button" id="upAll">Alle hinzufügen</button>
-    </div>
     <div class="row up-actions">
       <span class="spacer"></span>
-      <button class="btn" type="button" id="upSkip">Überspringen</button>
+      <button class="btn" type="button" id="upSkip">Verwerfen</button>
       <button class="btn primary" type="button" id="upAdd">Hinzufügen</button>
     </div>
     </div>
@@ -419,6 +417,7 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
 <dialog id="itemDialog">
   <form method="dialog" id="itemForm">
     <div class="up-preview"><div class="up-zoom"><img id="itemPreview" alt=""></div></div>
+    <div class="photo-row" id="itViewPhotos" hidden></div>
     <div id="itView" class="item-view"></div>
     <!-- Bearbeiten: drei Reiter, nichts verschachtelt -->
     <div class="it-tabs" id="itTabs" role="tablist" aria-label="Bearbeiten">
@@ -444,7 +443,10 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
     </div>
     <div class="it-panel" data-panel="vis" role="tabpanel" id="itemVis" hidden></div>
     <div class="it-panel" data-panel="photo" role="tabpanel" id="itEdit" hidden>
-      <button class="btn full" type="button" id="itReplace">Foto ersetzen</button>
+      <h3 class="it-head">Fotos</h3>
+      <div class="photo-row" id="itPhotos"></div>
+      <input type="file" id="itMoreFile" accept="image/*" multiple hidden>
+      <button class="btn full" type="button" id="itReplace">Titelbild ersetzen</button>
       <input type="file" id="itReplaceFile" accept="image/*" hidden>
       <h3 class="it-head">Gerade drehen</h3>
       <div class="rotate">

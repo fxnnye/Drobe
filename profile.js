@@ -91,6 +91,17 @@ const Profile = (() => {
     if (rest.length) Object.assign(out, await signedUrls(sb, rest));
     return out;
   }
+  // Weitere Fotos eines Teils („…-p1“ bis „…-p7“): es zeigt sich nur, wofür der Speicher einen Link ausstellt, also was es gibt und was man sehen darf
+  async function extraUrls(sb, path) {
+    try {
+      const paths = Array.from({ length: MAX_EXTRAS }, (_, i) => `${path}-p${i + 1}`);
+      const { data } = await sb.storage.from('images').createSignedUrls(paths, 3600);
+      const by = new Map((data || []).filter((r) => r.signedUrl).map((r) => [r.path, r.signedUrl]));
+      const out = [];
+      for (const p of paths) { if (!by.has(p)) break; out.push(by.get(p)); }
+      return out;
+    } catch (e) { return []; }
+  }
   const money = (n) => Number(n).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
   const raw = (node) => { node.setAttribute('data-no-i18n', ''); return node; }; // Namen und Texte von Leuten nie übersetzen
 
@@ -636,6 +647,7 @@ const Profile = (() => {
     }
     page.append(photo, info);
     box.append(page);
+    extraUrls(sb, it.path).then((more) => { if (more.length && same() && photo.isConnected) photoGallery(photo, more, it.name); });
 
     const more = data.items.filter((x) => x.id !== id).slice(0, 6);
     if (more.length) {

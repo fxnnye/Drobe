@@ -1,4 +1,38 @@
 // Details und Sichtbarkeit eines Teils; Prüfen und Kürzen der Angaben (Teil der App, Reihenfolge siehe index.html)
+/* ---------- Mehrere Fotos auf der Teil-Seite: seitlich wischen, Punkte zeigen die Stelle (mit Maus auch Pfeile) ---------- */
+// `first` ist die schon sichtbare Foto-Fläche (.item-photo), `urls` sind die weiteren Fotos
+function photoGallery(first, urls, alt) {
+  const make = (tag, cls) => { const n = document.createElement(tag); n.className = cls; if (tag === 'button') n.type = 'button'; return n; };
+  const box = make('div', 'gallery'), track = make('div', 'gal-track'), dots = make('div', 'gal-dots');
+  first.replaceWith(box);
+  track.append(first);
+  for (const url of urls) {
+    const slide = make('div', 'item-photo'), img = document.createElement('img');
+    img.alt = alt || ''; img.src = url;
+    slide.append(img); track.append(slide);
+  }
+  const total = urls.length + 1;
+  const at = () => Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+  const go = (i) => track.scrollTo({ left: Math.max(0, Math.min(total - 1, i)) * track.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const prev = make('button', 'gal-arrow gal-prev'), next = make('button', 'gal-arrow gal-next');
+  prev.textContent = '‹'; next.textContent = '›';
+  prev.setAttribute('aria-label', 'Voriges Foto'); next.setAttribute('aria-label', 'Nächstes Foto');
+  prev.onclick = () => go(at() - 1); next.onclick = () => go(at() + 1);
+  for (let i = 0; i < total; i++) {
+    const d = make('button', 'gal-dot');
+    d.setAttribute('aria-label', 'Foto ' + (i + 1));
+    d.onclick = () => go(i);
+    dots.append(d);
+  }
+  const mark = () => { const i = at(); [...dots.children].forEach((d, j) => d.classList.toggle('on', i === j)); prev.hidden = i <= 0; next.hidden = i >= total - 1; };
+  track.addEventListener('scroll', mark, { passive: true });
+  const view = make('div', 'gal-view');
+  view.append(track, prev, next);
+  box.append(view, dots);
+  mark();
+  return box;
+}
+
 /* ---------- Details und Sichtbarkeit ---------- */
 // Fehlt `vis` an einem Eintrag, gilt er als privat (so bei allen alten Teilen). Neu angelegte starten auf „Öffentlich“ (upload.js, outfits.js).
 const DETAIL_TEXT = { brand: ['Marke', 40], size: ['Größe', 20], sku: ['Artikelnummer (vom Etikett)', 40] };

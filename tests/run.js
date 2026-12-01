@@ -603,8 +603,8 @@ test('Englisch: Sätze mit Zahlen, Namen und Serverfehler', async () => {
     const tr = (x) => w.eval('trText(' + JSON.stringify(x) + ')');
     eq(tr('3 Teile hinzugefügt'), '3 items added');
     eq(tr('1 Teil'), '1 item'); eq(tr('5 Teile'), '5 items');
-    eq(tr('Foto 2 von 4'), 'Photo 2 of 4');
-    eq(tr('Wird hinzugefügt … 1/3'), 'Adding … 1/3');
+    eq(tr('Foto 2'), 'Photo 2');
+    eq(tr('Höchstens 8 Fotos je Teil'), 'At most 8 photos per item');
     eq(tr('Kein Zugriff.'), 'No access.');
     eq(tr('Das bist du selbst.'), 'That is you.');
     eq(tr('Annehmen'), 'Accept'); eq(tr('Als verkauft markieren'), 'Mark as sold');
@@ -1261,6 +1261,175 @@ test('Eigenes Profil: Beschreibung ist im Profilkopf sichtbar', async () => {
     C.client = client;
     C.user = user;
   }
+});
+
+/* ---------- Fotos: platzsparend speichern, mehrere je Teil, Titelbild immer freigestellt ---------- */
+group('Fotos');
+const noisy = () => png(240, 240, (c) => { const d = c.createImageData(240, 240); for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (Math.random() * 60 + 90) | 0; c.putImageData(d, 0, 0); });
+const cutPhoto = () => png(240, 240, (c) => { for (let y = 40; y < 200; y += 2) { c.fillStyle = 'rgb(' + y + ',40,90)'; c.fillRect(40, y, 160, 2); } });
+const alphaAt = async (blob, x, y) => { const img = await createImageBitmap(blob); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); return g.getImageData(x, y, 1, 1).data[3]; };
+test('Speichern als WebP: kleiner, Durchsichtiges bleibt durchsichtig', async () => {
+  const w = frame.contentWindow, solid = await noisy(), cut = await cutPhoto();
+  const a = await w.toStore(solid), b = await w.toStore(cut);
+  eq(a.type, 'image/webp'); ok(a.size < solid.size, 'nicht kleiner');
+  ok(b.size <= cut.size, 'Freisteller wurde größer');
+  eq(await alphaAt(b, 2, 2), 0, 'Ecke nicht durchsichtig');
+});
+test('Ohne WebP (Safari): Fotos als JPEG, Freisteller bleiben PNG mit Durchsichtigkeit', async () => {
+  const w = frame.contentWindow, proto = w.HTMLCanvasElement.prototype, orig = proto.toBlob;
+  proto.toBlob = function (cb, type, q) { return orig.call(this, cb, type === 'image/webp' ? 'image/png' : type, q); };
+  try {
+    eq((await w.toStore(await noisy())).type, 'image/jpeg');
+    const b = await w.toStore(await cutPhoto());
+    eq(b.type, 'image/png'); eq(await alphaAt(b, 2, 2), 0);
+  } finally { proto.toBlob = orig; }
+});
+test('Beim Bearbeiten wird verlustfrei gearbeitet, umgewandelt erst am Ende', async () => {
+  const w = frame.contentWindow, small = await w.shrink(await noisy());
+  eq(small.type, 'image/png');
+  eq((await w.rotateBlob(small, 90)).type, 'image/png');
+});
+
+test('Vorschaubilder: auch bei leerem Schrank endet die Warteschlange', async () => {
+  const w = frame.contentWindow;
+  w.__saved = W('items').splice(0);
+  try {
+    W('tbQueue').push('weg-1', 'weg-2');
+    const run = w.tbWork();
+    eq(W('tbQueue').length, 0);
+    await run;
+  } finally { W('items').push(...w.__saved); delete w.__saved; }
+});
+
+// Eigene Test-Datenbank; Freistellen und Art-Erkennung sind ersetzt
+async function withPhotoApp(fn) {
+  const w = frame.contentWindow, d = w.document, before = W('db');
+  w.eval("openDb('jawnz-test-fotos').then((x) => { db = x; window.__testDb = true; })");
+  ok(await until(() => w.__testDb), 'Test-Datenbank ging nicht auf');
+  const cutFn = w.removeBackground, classify = w.classifyBlob, had = W('items').length;
+  const fake = { calls: [], fail: false };
+  const cut = await cutPhoto();
+  w.removeBackground = async (blob) => { fake.calls.push(blob); if (fake.fail) throw new Error('Hintergrund nicht erkannt'); return new w.Blob([cut], { type: 'image/png' }); };
+  w.classifyBlob = async () => ['Shirts', 1];
+  const files = async (n) => Promise.all(Array.from({ length: n }, async (_, i) => new w.File([await noisy()], 'foto' + (i + 1) + '.png', { type: 'image/png' })));
+  try { await fn({ w, d, fake, files, $: (id) => d.getElementById(id) }); }
+  finally {
+    w.endUpload();
+    if (d.getElementById('itemDialog').open) d.getElementById('itemDialog').close();
+    w.removeBackground = cutFn; w.classifyBlob = classify;
+    W('items').splice(had);
+    W('db').close(); delete w.__testDb; w.__before = before; w.eval('db = window.__before; delete window.__before');
+    w.indexedDB.deleteDatabase('jawnz-test-fotos');
+  }
+}
+test('Hinzufügen: mehrere Fotos werden ein Teil, ohne freigestelltes Titelbild geht nichts', () => withPhotoApp(async ({ w, fake, files, $ }) => {
+  const count = () => W('items').length, start = count();
+  const tiles = () => $('upPhotos').querySelectorAll('.photo-tile').length;
+  fake.fail = true;
+  await w.addFiles(await files(3));
+  ok(await until(() => $('upRemove').textContent === 'Erneut versuchen'), 'Freistellen startet nicht von selbst: ' + $('upRemove').textContent);
+  eq([tiles(), $('upRemove').hidden, $('upAdd').disabled], [3, false, true]);
+  ['upBrand', 'upSize'].forEach((id) => { $(id).value = 'M'; }); $('upCond').value = 'Gut';
+  $('upAdd').click();
+  await new Promise((r) => setTimeout(r, 300));
+  eq(count(), start, 'ohne Freistellen gespeichert');
+  fake.fail = false;
+  $('upRemove').click();
+  ok(await until(() => !$('upAdd').disabled), 'nach dem Freistellen nicht freigegeben');
+  eq([$('upRemove').hidden, $('upBatch'), $('upAll')], [true, null, null]);
+  $('upAdd').click();
+  ok(await until(() => count() === start + 1), 'Teil nicht gespeichert');
+  const rec = W('items')[start];
+  eq([rec.blob.type, rec.source.type, rec.extras.map((b) => b.type)], ['image/webp', 'image/webp', ['image/webp', 'image/webp']]);
+  eq(await alphaAt(rec.blob, 0, 0), 255, 'Titelbild nicht zugeschnitten');
+  eq($('uploadDialog').open, false);
+}));
+test('Hinzufügen: anderes Foto zum Titelbild machen stellt auch dieses frei, höchstens 8 Fotos', () => withPhotoApp(async ({ w, fake, files, $ }) => {
+  await w.addFiles(await files(10));
+  ok(await until(() => !$('upAdd').disabled), 'nicht fertig');
+  eq([$('upPhotos').querySelectorAll('.photo-tile').length, $('upPhotos').querySelectorAll('.photo-add').length], [8, 0]);
+  const second = W('upCur').extras[0], first = W('upCur').src;
+  $('upPhotos').querySelectorAll('.photo-pick')[1].click();
+  ok(await until(() => fake.calls.length === 2 && !$('upAdd').disabled), 'neues Titelbild nicht freigestellt');
+  eq([fake.calls[1] === second, W('upCur').extras[0] === first], [true, true]);
+  $('upPhotos').querySelector('.photo-x').click();
+  eq([$('upPhotos').querySelectorAll('.photo-tile').length, $('upPhotos').querySelectorAll('.photo-add').length], [7, 1]);
+}));
+test('Bearbeiten: neues Titelbild wird freigestellt, sonst kein Speichern; weitere Fotos dazunehmen', () => withPhotoApp(async ({ w, fake, files, $ }) => {
+  const rec = { id: 'foto-edit', name: 'Jacke', category: 'Jacken', blob: new w.Blob([await cutPhoto()], { type: 'image/png' }), created: 1, brand: 'Nike', size: 'M', cond: 'Gut' };
+  W('items').push(rec);
+  await W('rawPut')('items', rec);
+  const pick = async (input, n) => { const dt = new w.DataTransfer(); (await files(n)).forEach((f) => dt.items.add(f)); $(input).files = dt.files; $(input).dispatchEvent(new w.Event('change')); };
+  w.openItemDialog(rec);
+  $('itEditStart').click();
+  fake.fail = true;
+  await pick('itReplaceFile', 1);
+  ok(await until(() => $('itRemove').textContent === 'Erneut versuchen'), 'Ersatzfoto wird nicht von selbst freigestellt');
+  eq($('itemSave').disabled, true);
+  fake.fail = false;
+  $('itRemove').click();
+  ok(await until(() => !$('itemSave').disabled), 'Speichern bleibt gesperrt');
+  await pick('itMoreFile', 2);
+  ok(await until(() => $('itPhotos').querySelectorAll('.photo-tile').length === 3 && !$('itemSave').disabled), 'weitere Fotos fehlen');
+  $('itemSave').click();
+  ok(await until(() => rec.extras && rec.extras.length === 2 && !$('itemDialog').open), 'nicht gespeichert');
+  w.openItemDialog(rec);
+  eq([$('itViewPhotos').hidden, $('itViewPhotos').querySelectorAll('img').length], [false, 3]);
+  $('itViewPhotos').querySelectorAll('.photo-pick')[2].click();
+  eq($('itemPreview').classList.contains('plain'), true);
+}));
+test('Abgleich: weitere Fotos hochladen, entfernen, auf neuem Gerät holen, mit dem Teil löschen', () => withPhotoApp(async ({ w }) => {
+  const code = await text('cloud.js');
+  w.eval(code.replace('const Cloud = (() => {', 'window.__sync = (() => {').replace('return { boot,', 'return { use: (c, u) => { sb = c; user = u; }, flush, pull, boot,'));
+  const C = w.__sync, store = new Map(), rows = new Map();
+  const sb = {
+    storage: { from: () => ({
+      upload: async (p, b) => { store.set(p, b); return { error: null }; },
+      download: async (p) => (store.has(p) ? { data: store.get(p), error: null } : { data: null, error: {} }),
+      remove: async (ps) => { ps.forEach((p) => store.delete(p)); return { error: null }; },
+    }) },
+    rpc: async (n, a) => {
+      if (n === 'sync_push') rows.set(a.p_id, JSON.parse(JSON.stringify(a.p_data)));
+      return { data: n === 'sync_pull' ? [...rows].map(([id, data]) => ({ kind: 'items', id, data })) : null, error: null };
+    },
+  };
+  const blob = (n) => new w.Blob(['x'.repeat(n)], { type: 'image/webp' });
+  const names = () => [...store.keys()].filter((k) => !k.endsWith('-t')).sort();
+  const get = () => W('tx')('items', 'readonly', (o) => o.get('f1'));
+  const send = async (op) => { C.queue('items', 'f1', op); await C.flush(); };
+  try {
+    C.use(sb, { id: 'u1', name: 'test' });
+    await W('rawPut')('items', { id: 'f1', blob: blob(10), extras: [blob(20), blob(30)], created: 1, updated: 1 });
+    await send('put');
+    eq(names(), ['u1/items-f1', 'u1/items-f1-p1', 'u1/items-f1-p2']);
+    eq([rows.get('f1').photos, 'extras' in rows.get('f1')], [['20', '30'], false]);
+    const rec = await get();
+    rec.extras = [rec.extras[1]]; rec.updated = 2;
+    await W('rawPut')('items', rec);
+    await send('put');
+    eq([names(), store.get('u1/items-f1-p1').size, rows.get('f1').photos], [['u1/items-f1', 'u1/items-f1-p1'], 30, ['30']]);
+    await W('rawDel')('items', 'f1');
+    await C.pull();
+    const back = await get();
+    eq([back.extras.map((b) => b.size), 'photos' in back], [[30], false]);
+    await W('rawDel')('items', 'f1');
+    await send('del');
+    eq(names(), []);
+  } finally {
+    C.use(null, null);
+    w.localStorage.removeItem('jawnz-pending-u1');
+    delete w.__sync;
+  }
+}));
+test('Teil-Seite: mehrere Fotos zum Wischen mit einem Punkt je Foto', () => {
+  const w = frame.contentWindow, d = w.document, host = d.createElement('div'), first = d.createElement('div');
+  first.className = 'item-photo'; host.append(first); d.body.append(host);
+  try {
+    const gif = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    w.photoGallery(first, [gif, gif], 'Jacke');
+    eq([host.querySelectorAll('.gal-track > .item-photo').length, host.querySelectorAll('.gal-dot').length, host.querySelectorAll('.gal-dot.on').length], [3, 3, 1]);
+    eq(host.querySelector('.gal-track > .item-photo') === first, true);
+  } finally { host.remove(); }
 });
 
 /* ---------- Lauf ---------- */

@@ -12,6 +12,41 @@ function canvasBlob(canvas, type, q) {
   return new Promise((resolve) => canvas.toBlob(resolve, type, q));
 }
 
+/* ---------- Platzsparend speichern ---------- */
+// Beim Bearbeiten wird verlustfrei gearbeitet (PNG). Erst ganz zum Schluss, nach dem Freistellen, wird für das Speichern umgewandelt:
+// WebP ist viel kleiner und behält die Durchsichtigkeit. Kann der Browser kein WebP erzeugen (Safari), werden Fotos ohne
+// durchsichtige Stellen als JPEG gespeichert; freigestellte Bilder bleiben PNG, damit der Hintergrund weg bleibt.
+function isSolid(canvas) {
+  const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return false;
+  return true;
+}
+async function encodeSmall(canvas, q = 0.8) {
+  const webp = await canvasBlob(canvas, 'image/webp', q);
+  if (webp && webp.type === 'image/webp') return webp;
+  if (isSolid(canvas)) return canvasBlob(canvas, 'image/jpeg', Math.min(0.9, q + 0.04));
+  return canvasBlob(canvas, 'image/png');
+}
+// Fertiges Bild fürs Speichern umwandeln; wird es dadurch nicht kleiner, bleibt es, wie es ist
+async function toStore(blob) {
+  if (!blob || blob.type === 'image/webp') return blob;
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await loadImage(url);
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.getContext('2d').drawImage(img, 0, 0);
+    const out = await encodeSmall(c);
+    c.width = c.height = 0;
+    return out && out.size < blob.size ? out : blob;
+  } catch (e) {
+    console.warn('Bild bleibt unverändert', e);
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 
 /* ---------- Ähnliche Teile: Bild-Vektor (CLIP) im Browser berechnen ---------- */
 const EMBED_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2/+esm';
@@ -324,7 +359,7 @@ function cutOut(canvas, tol = 30) {
   return out;
 }
 
-// Verkleinert Uploads auf max. 1200px (Vollbild, WebP 0,80 mit Transparenz; nie hochskaliert), damit Speicher und Datenabruf klein bleiben
+// Verkleinert Uploads auf max. 1200px (nie hochskaliert). Das Ergebnis ist die Arbeitskopie (verlustfrei); umgewandelt wird erst beim Speichern (toStore)
 async function shrink(file, removeBg) {
   const src = URL.createObjectURL(file);
   try {
@@ -335,7 +370,7 @@ async function shrink(file, removeBg) {
     c.height = Math.round(img.naturalHeight * scale);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     if (removeBg) c = cutOut(c);
-    return (await canvasBlob(c, 'image/webp', 0.8)) || (await canvasBlob(c, 'image/png'));
+    return await canvasBlob(c, 'image/png');
   } finally {
     URL.revokeObjectURL(src);
   }

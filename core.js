@@ -68,6 +68,7 @@ const MAX_OBERTEILE = 2; // Jacke, Pullover und Shirt lassen sich mischen, zusam
 // Standard-Stapelreihenfolge (hinten → vorne)
 const STACK = ['Jacken', 'Shirts', 'Pullover', 'Hosen', 'Gürtel', 'Taschen', 'Schmuck', 'Caps', 'Schuhe'];
 const EXPORT_W = 1080, EXPORT_H = 1920;
+const MAX_EXTRAS = 7; // weitere Fotos je Teil, zusätzlich zum Titelbild (rec.extras, im Speicher „…-p1“ bis „…-p7“)
 
 const $ = (id) => document.getElementById(id);
 // Neue IDs sind echte UUIDs (v4) und damit über alle Konten hinweg eindeutig; ältere Kurz-IDs bleiben gültig

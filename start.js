@@ -255,7 +255,7 @@ document.querySelectorAll('dialog').forEach((d) => {
   }
   document.addEventListener('click', (e) => {
     const img = e.target.closest && e.target.closest('.item-photo img, .outfit-photo img');
-    if (img && img.src) open(img.currentSrc || img.src, img.alt);
+    if (img && img.src && !img.closest('dialog')) open(img.currentSrc || img.src, img.alt);
   });
 })();
 
