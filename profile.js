@@ -1063,7 +1063,8 @@ const Profile = (() => {
     box.hidden = !o;
     if (!o) return;
     const price = Number(o.amount).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-    box.append(el('b', null, 'Angebot'), el('span', null, price), el('span', 'offer-status', o.listing === 'sold' ? 'verkauft' : OFFER_STATUS[o.status] || o.status));
+    const counter = !!o.by_seller; // Gegenangebot: der Verkäufer hat den Preis genannt, der Käufer antwortet
+    box.append(el('b', null, counter ? 'Gegenangebot' : 'Angebot'), el('span', null, price), el('span', 'offer-status', o.listing === 'sold' ? 'verkauft' : OFFER_STATUS[o.status] || o.status));
     const actions = el('div', 'offer-actions');
     const act = (label, cls, fn) => {
       const b = el('button', cls, label); b.type = 'button';
@@ -1075,6 +1076,8 @@ const Profile = (() => {
       actions.append(b);
     };
     const rpc = async (name, args) => { const { error } = await Cloud.client().rpc(name, args); if (error) throw error; };
+    // o.price kommt erst mit Migration 0066: vorher gibt es den Knopf nicht
+    const canCounter = o.seller && o.listing === 'active' && o.price != null;
     if (o.listing === 'sold') {
       box.append(el('p', 'muted small offer-note', 'Dieses Teil ist verkauft.'));
       if (o.status === 'accepted') {
@@ -1091,13 +1094,17 @@ const Profile = (() => {
         } else if (o.reviewed) box.append(el('p', 'muted small offer-note', 'Du hast diesen Kauf bewertet.'));
         else act('Bewertung abgeben', 'btn primary', () => askReview(o.id, thread.other));
       }
-    } else if (o.status === 'open' && o.seller) {
-      act('Annehmen', 'btn primary', () => rpc('answer_offer', { p_offer: o.id, p_action: 'accept' }));
-      act('Ablehnen', 'btn', () => rpc('answer_offer', { p_offer: o.id, p_action: 'decline' }));
-    } else if (o.status === 'open' && o.buyer) {
-      box.append(el('p', 'muted small offer-note', 'Der Verkäufer hat noch nicht geantwortet.'));
+    } else if (o.status === 'open' && (counter ? o.seller : o.buyer)) { // mein Angebot, die andere Seite ist dran
+      box.append(el('p', 'muted small offer-note', counter ? 'Der Käufer hat noch nicht geantwortet.' : 'Der Verkäufer hat noch nicht geantwortet.'));
       act('Zurückziehen', 'btn', () => rpc('answer_offer', { p_offer: o.id, p_action: 'withdraw' }));
-    } else if (o.status === 'accepted') {
+    } else if (o.status === 'open') {
+      if (counter) box.append(el('p', 'muted small offer-note', 'Der Verkäufer schlägt dir diesen Preis vor.'));
+      act('Annehmen', 'btn primary', () => rpc('answer_offer', { p_offer: o.id, p_action: 'accept' }));
+      if (canCounter) act('Gegenangebot', 'btn', () => askCounter(o));
+      act('Ablehnen', 'btn', () => rpc('answer_offer', { p_offer: o.id, p_action: 'decline' }));
+    } else if (o.status !== 'accepted') { // abgelehnt oder zurückgezogen: der Verkäufer kann trotzdem einen Preis nennen
+      if (canCounter) act('Gegenangebot senden', 'btn', () => askCounter(o));
+    } else {
       box.append(el('p', 'muted small offer-note', 'Die Bezahlung läuft direkt zwischen euch. Empfohlen: PayPal „Waren und Dienstleistungen“, sonst gibt es bei Betrug kein Geld zurück.'));
       if (o.seller) {
         act('Als verkauft markieren', 'btn primary', async () => {
@@ -1116,6 +1123,37 @@ const Profile = (() => {
       }
     }
     if (actions.children.length) box.append(actions);
+  }
+  /* Gegenangebot: der Verkäufer nennt im Chat seinen Preis */
+  let cntCtx = null;
+  function askCounter(o) {
+    if (!thread) return;
+    cntCtx = { thread: thread.id, price: Number(o.price) };
+    $('cntWhat').textContent = thread.other + ' · ' + $('threadItem').textContent;
+    $('cntHint').textContent = 'Verkaufspreis ' + money(o.price) + ', geboten wurden ' + money(o.amount) + '.';
+    $('cntAmt').value = '';
+    $('cntError').textContent = '';
+    $('cntSend').disabled = false;
+    $('counterDialog').showModal();
+  }
+  async function sendCounter() {
+    const c = cntCtx, sb = Cloud.client();
+    if (!c || !sb || $('cntSend').disabled) return;
+    const text = $('cntAmt').value.trim().replace(',', '.'), amount = Number(text);
+    if (!text || !isFinite(amount) || amount < 1) { $('cntError').textContent = 'Bitte gib deinen Preis ein (mindestens 1 €).'; return; }
+    if (amount > c.price) { $('cntError').textContent = 'Dein Preis darf nicht über dem Verkaufspreis liegen.'; return; }
+    $('cntSend').disabled = true;
+    try {
+      const { error } = await sb.rpc('send_counter_offer', { p_thread: c.thread, p_amount: Math.round(amount * 100) / 100 });
+      if (error) throw error;
+      $('counterDialog').close();
+      toast('Gegenangebot gesendet');
+      refreshThread(true);
+    } catch (e) {
+      console.error(e);
+      $('cntError').textContent = (e && e.message) || 'Das hat nicht geklappt.';
+    }
+    $('cntSend').disabled = false;
   }
   async function refreshOffer() {
     const sb = Cloud.client();
@@ -1510,6 +1548,9 @@ const Profile = (() => {
     $('peopleClose').onclick = () => $('peopleDialog').close();
     document.querySelectorAll('#msgTabs .msg-tab[data-tab]').forEach((t) => { t.onclick = () => { inboxTab = t.dataset.tab; renderInbox(); }; });
     $('intCancel').onclick = () => $('interestDialog').close();
+    $('cntCancel').onclick = () => $('counterDialog').close();
+    $('cntSend').onclick = sendCounter;
+    $('cntAmt').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendCounter(); } };
     $('repCancel').onclick = () => $('reportDialog').close();
     $('repSend').onclick = sendReport;
     $('intSend').onclick = sendInterest;

@@ -609,6 +609,8 @@ test('Englisch: Sätze mit Zahlen, Namen und Serverfehler', async () => {
     eq(tr('Das bist du selbst.'), 'That is you.');
     eq(tr('Annehmen'), 'Accept'); eq(tr('Als verkauft markieren'), 'Mark as sold');
     eq(tr('Angebot abgelehnt.'), 'Offer declined.');
+    eq([tr('Gegenangebot'), tr('Gegenangebot: 45,00 €.'), tr('Gegenangebot abgelehnt.')], ['Counter-offer', 'Counter-offer: 45,00 €.', 'Counter-offer declined.']);
+    eq(tr('Verkaufspreis 50,00 €, geboten wurden 40,00 €.'), 'Listed at 50,00 €, offered 40,00 €.');
     eq(tr('Aktuell gespeichert: 4 Teile, 2 Outfits.'), 'Currently saved: 4 items, 2 outfits.');
     eq(tr('24 Teile · 3 Outfits'), '24 items · 3 outfits');
     eq(tr('3 Teile · 1 fehlt · Öffentlich'), '3 items · 1 missing · Public');
@@ -706,6 +708,89 @@ test('Chat am Handy: bei offener Tastatur endet die Unterhaltung darüber, iOS h
   }
 });
 
+/* ---------- Gegenangebote im Chat ---------- */
+group('Angebote');
+// Unterhaltung mit nachgebautem Server: offer ist die aktuelle Antwort von thread_offer
+const withOffer = async (offer, fn) => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
+  const calls = [], state = { offer: { id: 'o1', status: 'open', amount: 40, price: 50, listing: 'active', item_id: 'x', by_seller: false, buyer: false, seller: false, ...offer }, fail: null };
+  const sb = {
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (name === 'open_direct_chat') return { data: 'angebot-chat', error: null };
+      if (name === 'thread_offer') return { data: { ...state.offer }, error: null };
+      if (name === 'send_counter_offer') {
+        if (state.fail) return { data: null, error: { message: state.fail } };
+        Object.assign(state.offer, { id: 'o2', status: 'open', amount: args.p_amount, by_seller: true });
+      }
+      return { data: [], error: null };
+    },
+  };
+  const card = d.getElementById('threadOffer');
+  const buttons = () => [...card.querySelectorAll('.offer-actions button')].map((b) => b.textContent);
+  const press = (label) => [...card.querySelectorAll('.offer-actions button')].find((b) => b.textContent === label).click();
+  try {
+    C.client = () => sb;
+    C.user = () => ({ id: 'me', name: 'ich' });
+    await W('Profile').openUserChat('mara');
+    ok(await until(() => !card.hidden && card.textContent.includes('€')), 'Angebotskarte fehlt');
+    await fn({ d, w, calls, state, card, buttons, press });
+  } finally {
+    d.getElementById('counterDialog').close();
+    W('Profile').leaveThread();
+    card.replaceChildren(); card.hidden = true;
+    C.client = client; C.user = user; W('showView')(view);
+  }
+};
+
+test('Verkäufer: Annehmen, Gegenangebot, Ablehnen', () => withOffer({ seller: true }, async ({ d, calls, card, buttons, press }) => {
+  eq(buttons(), ['Annehmen', 'Gegenangebot', 'Ablehnen']);
+  press('Gegenangebot');
+  const dlg = d.getElementById('counterDialog'), amt = d.getElementById('cntAmt'), err = d.getElementById('cntError'), send = d.getElementById('cntSend');
+  ok(dlg.open, 'Fenster fehlt');
+  ok(d.getElementById('cntHint').textContent.includes('50,00') && d.getElementById('cntHint').textContent.includes('40,00'), 'Preise fehlen');
+  for (const [value, text] of [['', 'mindestens 1'], ['abc', 'mindestens 1'], ['0', 'mindestens 1'], ['50,01', 'nicht über']]) {
+    amt.value = value; send.click();
+    await until(() => err.textContent.includes(text));
+    ok(err.textContent.includes(text), 'Hinweis bei „' + value + '“: ' + err.textContent);
+  }
+  eq(calls.filter(([n]) => n === 'send_counter_offer').length, 0, 'ungültiger Preis wurde gesendet');
+  amt.value = '45,50'; send.click();
+  ok(await until(() => card.textContent.includes('Gegenangebot') && card.textContent.includes('45,50')), 'Gegenangebot fehlt in der Karte');
+  eq(calls.filter(([n]) => n === 'send_counter_offer').map(([, a]) => a.p_amount), [45.5]);
+  ok(await until(() => !dlg.open), 'Fenster bleibt offen');
+  eq(buttons(), ['Zurückziehen']);
+  ok(card.textContent.includes('Der Käufer hat noch nicht geantwortet.'));
+}));
+
+test('Gegenangebot: Fehler vom Server bleibt im Fenster stehen', () => withOffer({ seller: true }, async ({ d, state, press }) => {
+  state.fail = 'Das Teil ist gerade reserviert, verkauft oder nicht mehr im Angebot.';
+  press('Gegenangebot');
+  d.getElementById('cntAmt').value = '45'; d.getElementById('cntSend').click();
+  ok(await until(() => d.getElementById('cntError').textContent === state.fail), 'Fehler fehlt');
+  ok(d.getElementById('counterDialog').open);
+  eq(d.getElementById('cntSend').disabled, false);
+}));
+
+test('Käufer beantwortet das Gegenangebot', () => withOffer({ buyer: true, by_seller: true }, async ({ calls, card, buttons, press }) => {
+  eq(card.querySelector('b').textContent, 'Gegenangebot');
+  eq(buttons(), ['Annehmen', 'Ablehnen']);
+  press('Annehmen');
+  ok(await until(() => calls.some(([n, a]) => n === 'answer_offer' && a.p_offer === 'o1' && a.p_action === 'accept')), 'Annehmen kam nicht an');
+}));
+
+test('Käufer mit eigenem Angebot wartet nur', () => withOffer({ buyer: true }, async ({ card, buttons }) => {
+  eq(card.querySelector('b').textContent, 'Angebot');
+  eq(buttons(), ['Zurückziehen']);
+}));
+
+test('Gegenangebot-Knopf: auch nach Ablehnen, nicht bei reserviertem Teil oder vor der Datenbank-Änderung', async () => {
+  await withOffer({ seller: true, status: 'declined' }, async ({ buttons }) => eq(buttons(), ['Gegenangebot senden']));
+  await withOffer({ buyer: true, status: 'declined' }, async ({ buttons }) => eq(buttons(), []));
+  await withOffer({ seller: true, status: 'declined', listing: 'reserved' }, async ({ buttons }) => eq(buttons(), []));
+  await withOffer({ seller: true, price: undefined }, async ({ buttons }) => eq(buttons(), ['Annehmen', 'Ablehnen']));
+});
+
 /* ---------- Live: die echte Datenbank ohne Anmeldung ---------- */
 group('Live (ohne Anmeldung)');
 let API = null;
@@ -725,7 +810,7 @@ for (const [fn, args] of [
   ['my_threads', {}], ['my_follows', {}], ['my_followers', {}], ['my_username', {}], ['my_saves', {}], ['my_save_ids', {}], ['my_blocks', {}], ['my_interests', {}],
   ['is_admin', {}], ['has_role', { p_role: 'admin' }], ['admin_set_flex', { p_username: 'fxnnye', p_kind: 'item', p_id: 'x' }], ['admin_remove_flex', { p_entry: '00000000-0000-0000-0000-000000000000' }], ['answer_offer', { p_offer: '00000000-0000-0000-0000-000000000000', p_action: 'accept' }], ['admin_reports', {}], ['admin_errors', {}], ['admin_overview', {}], ['admin_members', {}], ['admin_set_ban', { p_username: 'x', p_ban: true }], ['admin_member_content', { p_username: 'x' }], ['admin_remove_content', { p_username: 'x', p_kind: 'items', p_id: 'x' }], ['admin_log_list', {}], ['admin_send_message', { p_username: 'x', p_text: 'x' }], ['admin_thread', { p_username: 'x' }], ['admin_member_id', { p_username: 'x' }], ['admin_delete_account', { p_username: 'x' }], ['admin_reports_for', { p_username: 'x' }], ['admin_legit_clear', { p_report: '00000000-0000-0000-0000-000000000000' }], ['admin_legit_clear_item', { p_username: 'x', p_id: 'x' }], ['admin_legit_list', {}], ['admin_legit_votes', { p_username: 'x', p_id: 'x' }], ['admin_legit_fake', { p_username: 'x', p_id: 'x' }], ['admin_listings', {}], ['admin_orders', {}], ['admin_open_transfers', {}], ['admin_order_chat', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_force_receipt', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_undo_sale', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_reviews', {}], ['admin_review_delete', { p_id: '00000000-0000-0000-0000-000000000000' }], ['admin_hidden_list', {}], ['admin_set_hidden', { p_username: 'x', p_kind: 'items', p_id: 'x', p_hidden: true }], ['admin_banned_list', {}], ['admin_flex_list', {}], ['admin_roles_list', {}], ['admin_set_role', { p_username: 'x', p_role: 'admin', p_grant: true }], ['delete_my_account', {}], ['my_profile_text', {}],
   ['update_my_profile', { p_bio: 'x', p_city: 'y' }], ['toggle_follow', { p_username: 'fxnnye' }], ['toggle_save', { p_username: 'fxnnye', p_item: 'x' }],
-  ['open_direct_chat', { p_username: 'fxnnye' }],
+  ['open_direct_chat', { p_username: 'fxnnye' }], ['send_counter_offer', { p_thread: '00000000-0000-0000-0000-000000000000', p_amount: 1 }],
   ['send_interest', { p_to: 'fxnnye', p_kind: 'interest', p_record_id: 'x' }], ['report_user', { p_username: 'fxnnye', p_reason: 'spam' }],
   ['add_item_comment', { p_username: 'fxnnye', p_id: 'x', p_body: 'x' }], ['delete_item_comment', { p_comment: '00000000-0000-0000-0000-000000000000' }], ['report_comment', { p_comment: '00000000-0000-0000-0000-000000000000', p_reason: 'spam' }],
   ['set_block', { p_username: 'fxnnye', p_block: true }], ['send_reply', { p_interest: '00000000-0000-0000-0000-000000000000', p_body: 'x' }],

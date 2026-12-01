@@ -525,6 +525,23 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
   </form>
 </dialog>
 
+<dialog id="counterDialog">
+  <form method="dialog" onsubmit="return false">
+    <h2>Gegenangebot</h2>
+    <p class="muted" id="cntWhat"></p>
+    <label class="field">Dein Preis (€)
+      <input type="text" id="cntAmt" inputmode="decimal" autocomplete="off" enterkeyhint="send">
+    </label>
+    <p class="muted small" id="cntHint"></p>
+    <p class="auth-error" id="cntError" role="alert"></p>
+    <div class="row">
+      <span class="spacer"></span>
+      <button class="btn" type="button" id="cntCancel">Abbrechen</button>
+      <button class="btn primary" type="button" id="cntSend">Senden</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="oldItemDialog" class="sheet">
   <form method="dialog" onsubmit="return false">
     <h2 id="oldItemTitle">Anzeige</h2>

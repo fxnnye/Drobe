@@ -140,6 +140,13 @@ const I18N = {
     'Angebot angenommen. Die Bezahlung läuft direkt zwischen euch.': 'Offer accepted. Payment is arranged directly between you two.',
     'Angebot abgelehnt.': 'Offer declined.',
     'Angebot zurückgezogen.': 'Offer withdrawn.',
+    'Gegenangebot': 'Counter-offer', 'Gegenangebot senden': 'Send counter-offer', 'Gegenangebot gesendet': 'Counter-offer sent', 'Dein Preis (€)': 'Your price (€)',
+    'Der Käufer hat noch nicht geantwortet.': 'The buyer has not replied yet.', 'Der Verkäufer schlägt dir diesen Preis vor.': 'The seller suggests this price.',
+    'Gegenangebot angenommen. Die Bezahlung läuft direkt zwischen euch.': 'Counter-offer accepted. Payment is arranged directly between you two.',
+    'Gegenangebot abgelehnt.': 'Counter-offer declined.', 'Gegenangebot zurückgezogen.': 'Counter-offer withdrawn.',
+    'Bitte gib deinen Preis ein (mindestens 1 €).': 'Please enter your price (at least 1 €).', 'Dein Preis darf nicht über dem Verkaufspreis liegen.': 'Your price cannot be higher than the listing price.',
+    'Das Teil ist gerade reserviert, verkauft oder nicht mehr im Angebot.': 'The item is reserved, sold or no longer for sale.', 'Es gibt noch kein Angebot, auf das du antworten kannst.': 'There is no offer to reply to yet.',
+    'Nur der Verkäufer kann zurückziehen.': 'Only the seller can withdraw.', 'Nur der Käufer kann antworten.': 'Only the buyer can reply.',
     'Die Reservierung wurde aufgehoben.': 'The reservation was cancelled.',
     'Bitte melde dich an.': 'Please sign in.',
     'Kein Zugriff.': 'No access.',
@@ -264,6 +271,7 @@ Object.assign(I18N.en, {
 // Sätze mit Zahlen oder Namen: [Muster, Ersatz]
 const I18N_PATTERNS = {
   en: [
+    [/^Verkaufspreis (.+), geboten wurden (.+)\.$/, 'Listed at $1, offered $2.'], [/^Gegenangebot: (.+)\.$/, 'Counter-offer: $1.'],
     [/^Alle (\d+) Kommentare ansehen$/, 'View all $1 comments'], [/^(\d+) Min\.$/, '$1 min'], [/^(\d+) Std\.$/, '$1 h'],
     // zusammengesetzte Sätze mit Zahlen und Namen; Teile davon werden mit trText mitübersetzt
     [/^seit (\d.+)$/, 'since $1'], [/^bis (\d.+)$/, 'until $1'], [/^1 Outfit$/, '1 outfit'], [/^(\d+) Outfits$/, '$1 outfits'], [/^1 Bewertung$/, '1 review'], [/^(\d+) Bewertungen$/, '$1 reviews'], [/^(\d+) fehlt$/, '$1 missing'],
