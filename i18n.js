@@ -140,6 +140,9 @@ const I18N = {
     'Angebot angenommen. Die Bezahlung läuft direkt zwischen euch.': 'Offer accepted. Payment is arranged directly between you two.',
     'Angebot abgelehnt.': 'Offer declined.',
     'Angebot zurückgezogen.': 'Offer withdrawn.',
+    'Angebot machen': 'Make an offer', 'Du kannst dem Käufer einen Preis vorschlagen.': 'You can suggest a price to the buyer.',
+    'Das Teil steht nicht zum Verkauf. Nimmt der Käufer an, wird es zu diesem Preis reserviert.': 'The item is not for sale. If the buyer accepts, it is reserved at this price.',
+    'Der Preis darf höchstens 100.000 € sein.': 'The price can be 100,000 € at most.',
     'Gegenangebot': 'Counter-offer', 'Gegenangebot senden': 'Send counter-offer', 'Gegenangebot gesendet': 'Counter-offer sent', 'Dein Preis (€)': 'Your price (€)',
     'Der Käufer hat noch nicht geantwortet.': 'The buyer has not replied yet.', 'Der Verkäufer schlägt dir diesen Preis vor.': 'The seller suggests this price.',
     'Gegenangebot angenommen. Die Bezahlung läuft direkt zwischen euch.': 'Counter-offer accepted. Payment is arranged directly between you two.',
@@ -271,7 +274,7 @@ Object.assign(I18N.en, {
 // Sätze mit Zahlen oder Namen: [Muster, Ersatz]
 const I18N_PATTERNS = {
   en: [
-    [/^Verkaufspreis (.+), geboten wurden (.+)\.$/, 'Listed at $1, offered $2.'], [/^Gegenangebot: (.+)\.$/, 'Counter-offer: $1.'],
+    [/^Verkaufspreis (.+), geboten wurden (.+)\.$/, 'Listed at $1, offered $2.'], [/^Verkaufspreis (.+)\.$/, 'Listed at $1.'], [/^Gegenangebot: (.+)\.$/, 'Counter-offer: $1.'],
     [/^Alle (\d+) Kommentare ansehen$/, 'View all $1 comments'], [/^(\d+) Min\.$/, '$1 min'], [/^(\d+) Std\.$/, '$1 h'],
     // zusammengesetzte Sätze mit Zahlen und Namen; Teile davon werden mit trText mitübersetzt
     [/^seit (\d.+)$/, 'since $1'], [/^bis (\d.+)$/, 'until $1'], [/^1 Outfit$/, '1 outfit'], [/^(\d+) Outfits$/, '$1 outfits'], [/^1 Bewertung$/, '1 review'], [/^(\d+) Bewertungen$/, '$1 reviews'], [/^(\d+) fehlt$/, '$1 missing'],

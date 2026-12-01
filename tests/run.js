@@ -713,7 +713,7 @@ group('Angebote');
 // Unterhaltung mit nachgebautem Server: offer ist die aktuelle Antwort von thread_offer
 const withOffer = async (offer, fn) => {
   const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
-  const calls = [], state = { offer: { id: 'o1', status: 'open', amount: 40, price: 50, listing: 'active', item_id: 'x', by_seller: false, buyer: false, seller: false, ...offer }, fail: null };
+  const calls = [], state = { offer: { id: 'o1', status: 'open', amount: 40, price: 50, listing: 'active', item_id: 'x', by_seller: false, buyer: false, seller: false, can_offer: true, ...offer }, fail: null };
   const sb = {
     rpc: async (name, args) => {
       calls.push([name, args]);
@@ -721,7 +721,8 @@ const withOffer = async (offer, fn) => {
       if (name === 'thread_offer') return { data: { ...state.offer }, error: null };
       if (name === 'send_counter_offer') {
         if (state.fail) return { data: null, error: { message: state.fail } };
-        Object.assign(state.offer, { id: 'o2', status: 'open', amount: args.p_amount, by_seller: true });
+        delete state.offer.none;
+        Object.assign(state.offer, { id: 'o2', status: 'open', amount: args.p_amount, by_seller: true, can_offer: true });
       }
       return { data: [], error: null };
     },
@@ -733,7 +734,7 @@ const withOffer = async (offer, fn) => {
     C.client = () => sb;
     C.user = () => ({ id: 'me', name: 'ich' });
     await W('Profile').openUserChat('mara');
-    ok(await until(() => !card.hidden && card.textContent.includes('€')), 'Angebotskarte fehlt');
+    ok(await until(() => !card.hidden && card.textContent.length > 0), 'Angebotskarte fehlt');
     await fn({ d, w, calls, state, card, buttons, press });
   } finally {
     d.getElementById('counterDialog').close();
@@ -787,9 +788,24 @@ test('Käufer mit eigenem Angebot wartet nur', () => withOffer({ buyer: true }, 
 test('Gegenangebot-Knopf: auch nach Ablehnen, nicht bei reserviertem Teil oder vor der Datenbank-Änderung', async () => {
   await withOffer({ seller: true, status: 'declined' }, async ({ buttons }) => eq(buttons(), ['Gegenangebot senden']));
   await withOffer({ buyer: true, status: 'declined' }, async ({ buttons }) => eq(buttons(), []));
-  await withOffer({ seller: true, status: 'declined', listing: 'reserved' }, async ({ buttons }) => eq(buttons(), []));
-  await withOffer({ seller: true, price: undefined }, async ({ buttons }) => eq(buttons(), ['Annehmen', 'Ablehnen']));
+  await withOffer({ seller: true, status: 'declined', listing: 'reserved', can_offer: false }, async ({ buttons }) => eq(buttons(), []));
+  await withOffer({ seller: true, can_offer: undefined }, async ({ buttons }) => eq(buttons(), ['Annehmen', 'Ablehnen']));
 });
+
+test('Verkäufer macht ein Angebot, auch ohne Angebot des Käufers und ohne Verkaufspreis', () => withOffer({ none: true, seller: true, id: undefined, amount: undefined, price: null, listing: undefined, status: undefined }, async ({ d, calls, card, buttons, press }) => {
+  ok(card.textContent.includes('Du kannst dem Käufer einen Preis vorschlagen.'), 'Hinweis fehlt');
+  eq(buttons(), ['Angebot machen']);
+  press('Angebot machen');
+  const dlg = d.getElementById('counterDialog'), err = d.getElementById('cntError');
+  ok(dlg.open, 'Fenster fehlt');
+  eq(d.getElementById('cntTitle').textContent, 'Angebot machen');
+  ok(d.getElementById('cntHint').textContent.includes('nicht zum Verkauf'), 'Hinweis zum Preis fehlt: ' + d.getElementById('cntHint').textContent);
+  d.getElementById('cntAmt').value = '100001'; d.getElementById('cntSend').click();
+  ok(await until(() => err.textContent.includes('100.000')), 'Obergrenze fehlt');
+  d.getElementById('cntAmt').value = '250'; d.getElementById('cntSend').click();
+  ok(await until(() => calls.some(([n, a]) => n === 'send_counter_offer' && a.p_amount === 250)), 'Angebot kam nicht an');
+  ok(await until(() => card.textContent.includes('Gegenangebot') && card.textContent.includes('250')), 'Angebot fehlt in der Karte');
+}));
 
 /* ---------- Live: die echte Datenbank ohne Anmeldung ---------- */
 group('Live (ohne Anmeldung)');

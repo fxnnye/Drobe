@@ -1062,9 +1062,9 @@ const Profile = (() => {
     box.replaceChildren();
     box.hidden = !o;
     if (!o) return;
-    const price = Number(o.amount).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+    const price = o.none ? '' : Number(o.amount).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
     const counter = !!o.by_seller; // Gegenangebot: der Verkäufer hat den Preis genannt, der Käufer antwortet
-    box.append(el('b', null, counter ? 'Gegenangebot' : 'Angebot'), el('span', null, price), el('span', 'offer-status', o.listing === 'sold' ? 'verkauft' : OFFER_STATUS[o.status] || o.status));
+    if (!o.none) box.append(el('b', null, counter ? 'Gegenangebot' : 'Angebot'), el('span', null, price), el('span', 'offer-status', o.listing === 'sold' ? 'verkauft' : OFFER_STATUS[o.status] || o.status));
     const actions = el('div', 'offer-actions');
     const act = (label, cls, fn) => {
       const b = el('button', cls, label); b.type = 'button';
@@ -1076,9 +1076,12 @@ const Profile = (() => {
       actions.append(b);
     };
     const rpc = async (name, args) => { const { error } = await Cloud.client().rpc(name, args); if (error) throw error; };
-    // o.price kommt erst mit Migration 0066: vorher gibt es den Knopf nicht
-    const canCounter = o.seller && o.listing === 'active' && o.price != null;
-    if (o.listing === 'sold') {
+    // can_offer kommt vom Server (Migration 0067): der Verkäufer kann einen Preis nennen, solange das Teil frei ist
+    const canCounter = !!(o.seller && o.can_offer);
+    if (o.none) {
+      box.append(el('p', 'muted small offer-note', 'Du kannst dem Käufer einen Preis vorschlagen.'));
+      act('Angebot machen', 'btn primary', () => askCounter(o));
+    } else if (o.listing === 'sold') {
       box.append(el('p', 'muted small offer-note', 'Dieses Teil ist verkauft.'));
       if (o.status === 'accepted') {
         if (!o.confirmed) {
@@ -1128,9 +1131,11 @@ const Profile = (() => {
   let cntCtx = null;
   function askCounter(o) {
     if (!thread) return;
-    cntCtx = { thread: thread.id, price: Number(o.price) };
+    cntCtx = { thread: thread.id, price: o.price != null ? Number(o.price) : null };
+    $('cntTitle').textContent = o.none ? 'Angebot machen' : 'Gegenangebot';
     $('cntWhat').textContent = thread.other + ' · ' + $('threadItem').textContent;
-    $('cntHint').textContent = 'Verkaufspreis ' + money(o.price) + ', geboten wurden ' + money(o.amount) + '.';
+    $('cntHint').textContent = o.price == null ? 'Das Teil steht nicht zum Verkauf. Nimmt der Käufer an, wird es zu diesem Preis reserviert.'
+      : 'Verkaufspreis ' + money(o.price) + (o.none ? '.' : ', geboten wurden ' + money(o.amount) + '.');
     $('cntAmt').value = '';
     $('cntError').textContent = '';
     $('cntSend').disabled = false;
@@ -1141,7 +1146,8 @@ const Profile = (() => {
     if (!c || !sb || $('cntSend').disabled) return;
     const text = $('cntAmt').value.trim().replace(',', '.'), amount = Number(text);
     if (!text || !isFinite(amount) || amount < 1) { $('cntError').textContent = 'Bitte gib deinen Preis ein (mindestens 1 €).'; return; }
-    if (amount > c.price) { $('cntError').textContent = 'Dein Preis darf nicht über dem Verkaufspreis liegen.'; return; }
+    if (c.price != null && amount > c.price) { $('cntError').textContent = 'Dein Preis darf nicht über dem Verkaufspreis liegen.'; return; }
+    if (amount > 100000) { $('cntError').textContent = 'Der Preis darf höchstens 100.000 € sein.'; return; }
     $('cntSend').disabled = true;
     try {
       const { error } = await sb.rpc('send_counter_offer', { p_thread: c.thread, p_amount: Math.round(amount * 100) / 100 });
