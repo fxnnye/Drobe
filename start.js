@@ -352,7 +352,7 @@ document.querySelectorAll('dialog').forEach((d) => {
   }
 
   // 4) Fenster von unten (nur Handy): Griff oben, nach unten wegziehbar, Fenster ohne Aktion haben oben rechts ein ✕
-  ['oldItemDialog', 'ordersDialog', 'peopleDialog', 'reviewsDialog', 'reviewDialog', 'reportDialog', 'interestDialog', 'backupDialog',
+  ['oldItemDialog', 'ordersDialog', 'peopleDialog', 'reviewsDialog', 'reviewDialog', 'reportDialog', 'interestDialog', 'counterDialog', 'backupDialog',
     'itemDialog', 'profileDialog', 'settingsDialog', 'colorsDialog', 'legalDialog', 'resetDialog', 'welcomeDialog', 'commentMenu'].forEach((id) => {
     const d = $(id);
     if (!d) return;
@@ -422,7 +422,8 @@ document.querySelectorAll('dialog').forEach((d) => {
       if (kb > 120) { const m = document.querySelector('.thread-msgs'); if (m && document.body.classList.contains('in-thread')) m.scrollTop = m.scrollHeight; }
     };
     const sync = () => { if (!native) setKb(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))); };
-    window.JawnzKB = (h) => { native = true; setKb(Math.max(0, Number(h) || 0)); if (h > 120) window.scrollTo(0, 0); };
+    // Nur Chat und Suche stehen fest oben. Sonst (z. B. Kommentare) bleibt die Seite beim Feld, auch wenn die Tastatur wechselt.
+    window.JawnzKB = (h) => { native = true; setKb(Math.max(0, Number(h) || 0)); if (h > 120 && document.activeElement?.closest('.thread-form, .so-head')) window.scrollTo(0, 0); };
     vv.addEventListener('resize', sync);
     vv.addEventListener('scroll', sync);
   }

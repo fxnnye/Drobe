@@ -7,6 +7,7 @@ const Profile = (() => {
   const parseItemHash = () => { const m = /^#\/i\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})(?:\/k\/([A-Za-z0-9-]{1,40}))?$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2], comment: m[3] } : null; }; // „/k/…“: Link auf einen Kommentar
   const parseOutfitHash = () => { const m = /^#\/o\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2] } : null; };
   const parseBrandHash = () => { const m = /^#\/m\/([^/]{1,200})$/.exec(location.hash); try { return m ? decodeURIComponent(m[1]).trim().slice(0, 40) || null : null; } catch (e) { return null; } };
+  const parseMineHash = () => { const m = /^#\/t\/([A-Za-z0-9_-]{1,40})$/.exec(location.hash); return m ? m[1] : null; }; // eigenes Teil (nur Handy)
   const brandLink = (name) => '#/m/' + encodeURIComponent(name);
   const outfitLink = (name, id) => '#/o/' + name + '/' + id;
   const itemLink = (name, id) => '#/i/' + name + '/' + id;
@@ -380,7 +381,7 @@ const Profile = (() => {
     if (data.items.length) {
       const grid = el('div', 'grid outfit-items');
       for (const it of data.items) {
-        if (data.local) { const rec = itemById(it.id); grid.append(card({ ...it, vis: null }, urls, () => openItemDialog(rec))); continue; }
+        if (data.local) { const rec = itemById(it.id); grid.append(card({ ...it, vis: null }, urls, () => showOwnItem(rec))); continue; }
         grid.append(card(it, urls, () => { location.hash = itemLink(data.username, it.id); }));
       }
       info.append(grid);
@@ -578,9 +579,9 @@ const Profile = (() => {
     if (it.vis === 'sale' && it.price != null) info.append(el('p', 'item-price', money(it.price)));
     let goBtn = null;
     buyBar = null;
-    if (!own) { // „Merken“ und „Kaufanfrage senden“ (bei jedem fremden Teil, auch wenn es nur gezeigt und nicht angeboten wird): am Handy fest am unteren Rand
+    if (!own) { // „Merken“ und darunter bzw. daneben: bei Teilen „Zum Verkauf“ die Kaufanfrage, sonst nur eine Nachricht. Am Handy fest am unteren Rand
       const buy = el('div', 'item-buy');
-      goBtn = el('button', 'btn primary full', 'Kaufanfrage senden');
+      goBtn = el('button', 'btn primary full', it.vis === 'sale' ? 'Kaufanfrage senden' : 'Nachricht schicken');
       goBtn.type = 'button';
       goBtn.onclick = me ? () => askInterest('interest', data.username, it) : askLogin;
       buy.append(saveBtn(it, data.username, 'full'), goBtn);
@@ -654,6 +655,81 @@ const Profile = (() => {
     if (more.length) {
       box.append(section('Mehr von ' + data.username, more.map((x) => feedCard({ ...x, username: data.username }, urls, 'items', { owner: false }))));
     }
+  }
+
+  /* ---------- Eigenes Teil am Handy (#/t/<id>): aufgebaut wie die Teil-Seite anderer, unten „Bearbeiten“ ---------- */
+  let ownPhotoUrls = []; // Adressen der weiteren Fotos, beim nächsten Aufbau wieder freigeben
+  // Antippen eines eigenen Teils: am Handy als Seite, am Computer wie bisher im Fenster
+  function showOwnItem(it) {
+    if (!phoneWidth.matches) return openItemDialog(it);
+    location.hash = '#/t/' + it.id;
+  }
+  function renderOwnItem(id) {
+    const box = $('publicView');
+    box.replaceChildren();
+    ownPhotoUrls.forEach((u) => URL.revokeObjectURL(u));
+    ownPhotoUrls = [];
+    const back = el('button', 'btn pub-back back-btn', 'Zurück');
+    back.type = 'button';
+    back.onclick = () => { if (history.length > 1) history.back(); else leave(); };
+    box.append(back);
+    buyBar = null;
+    const it = itemById(id);
+    if (!it) return message(box, 'Dieses Teil ist nicht mehr verfügbar.');
+
+    const page = el('div', 'item-page');
+    const photo = el('div', 'item-photo');
+    const img = el('img');
+    img.alt = it.name || ''; img.dataset.cat = it.category || ''; img.src = urlFor(it);
+    photo.append(img);
+    const info = el('div', 'item-info');
+    info.append(it.name ? raw(el('h2', 'item-name', it.name)) : el('h2', 'item-name', 'Teil'));
+    const sub = subLine('p', 'item-sub muted', [[it.brand, true], [it.size, true], [it.cond]]);
+    if (sub) info.append(sub);
+    if (sub && it.brand) { // Marke antippen: alle Teile dieser Marke
+      const b = el('button', 'brand-link', it.brand);
+      b.type = 'button';
+      b.onclick = () => openBrand(it.brand);
+      sub.firstChild.replaceChildren(b);
+    }
+    if (it.price != null) info.append(el('p', 'item-price', money(it.price)));
+    const bar = el('div', 'item-buy');
+    const edit = el('button', 'btn primary full', 'Bearbeiten');
+    edit.type = 'button';
+    edit.onclick = () => { openItemDialog(it); $('itEditStart').click(); };
+    bar.append(edit);
+    const slot = el('div', 'item-buy-slot');
+    info.append(slot);
+    page.dataset.buy = '1';
+    buyBar = { node: bar, slot };
+    placeBuy();
+
+    const facts = el('dl', 'item-facts');
+    for (const [k, v, own] of [['Farbe', it.color], ['Kategorie', it.category], ['Seltenheit', it.rarity && it.rarity !== 'Alltag' ? it.rarity : ''], ['Artikelnummer', it.sku, true], ['Sichtbarkeit', VIS.items[visOf(it)]]]) {
+      if (!v) continue;
+      const row = el('div', 'item-fact');
+      row.append(el('dt', null, k), own ? raw(el('dd', null, v)) : el('dd', null, v));
+      facts.append(row);
+    }
+    info.append(facts);
+    if (it.note) info.append(noteBlock(it.note));
+    if (Array.isArray(it.history) && it.history.length) info.append(ownHistory(it));
+    const me = Cloud.user();
+    if (me) info.append(commentsBox(me.name, it.id)); // ganz unten, wie bei anderen
+    page.append(photo, info);
+    box.append(page);
+    if (it.extras && it.extras.length) {
+      ownPhotoUrls = it.extras.map((b) => URL.createObjectURL(b));
+      photoGallery(photo, ownPhotoUrls, it.name);
+    }
+  }
+  // Nach Speichern oder Löschen: offene Seite neu aufbauen; ist das Teil weg, geht es zurück
+  function refreshOwnItem() {
+    const id = parseMineHash();
+    if (!id) return;
+    if (itemById(id)) renderOwnItem(id);
+    else if (history.length > 1) history.back();
+    else leave();
   }
 
   /* ---------- Bewertungen (nach einem erfolgreichen Kauf) ---------- */
@@ -805,7 +881,8 @@ const Profile = (() => {
     box.replaceChildren();
     const ph = el('div', 'item-photo');
     box.append(ph);
-    box.append(el('h3', 'item-name', [it.brand, it.name].filter(Boolean).join(' ') || 'Teil'));
+    const twice = it.brand && it.name && it.name.toLowerCase().startsWith(it.brand.toLowerCase()); // „Supreme Supreme …“ vermeiden
+    box.append(el('h3', 'item-name', [twice ? '' : it.brand, it.name].filter(Boolean).join(' ') || 'Teil'));
     if (it.amount != null) box.append(el('p', 'item-price', money(it.amount)));
     const facts = el('dl', 'item-facts');
     for (const [k, v] of [['Größe', it.size], ['Zustand', it.cond], ['Farbe', it.color], ['Kategorie', it.category], ['Seltenheit', it.rarity && it.rarity !== 'Alltag' ? it.rarity : ''], ['Verkäufer', it.seller ? '@' + it.seller : ''], ['Status', ORDER_STATE_OLD[it.state] || '']]) {
@@ -918,12 +995,13 @@ const Profile = (() => {
   function askInterest(kind, to, rec) {
     intCtx = { kind, to, rec };
     const buy = rec.vis === 'sale';
-    $('intTitle').textContent = buy ? 'Kaufanfrage' : 'Anfrage';
-    $('intPayHint').hidden = !buy;
+    $('intTitle').textContent = buy ? 'Kaufanfrage' : 'Nachricht schicken';
+    $('intMsgLbl').textContent = buy ? 'Nachricht (optional)' : 'Nachricht';
+    $('intPayHint').hidden = $('intNoPay').hidden = !buy;
     $('intWhat').textContent = to + ' · ' + (rec.name || '');
     $('intMsg').value = '';
     $('intError').textContent = '';
-    $('intMsg').placeholder = 'z. B. Ist es noch da?';
+    $('intMsg').placeholder = buy ? 'z. B. Ist es noch da?' : 'z. B. Wie fällt die Größe aus?';
     const priced = buy && rec.price != null;
     $('intAmtWrap').hidden = $('intAmtHint').hidden = !priced;
     if (priced) {
@@ -935,6 +1013,8 @@ const Profile = (() => {
   async function sendInterest() {
     const c = intCtx, sb = Cloud.client();
     if (!c || !sb) return;
+    const buy = c.rec.vis === 'sale', text = $('intMsg').value.trim();
+    if (!buy && !text) { $('intError').textContent = 'Bitte schreib etwas.'; return; }
     let amount = null;
     if (!$('intAmtWrap').hidden) {
       amount = Number($('intAmt').value.trim().replace(',', '.'));
@@ -945,14 +1025,23 @@ const Profile = (() => {
     }
     $('intSend').disabled = true;
     try {
-      const { error } = await sb.rpc('send_interest', {
-        p_to: c.to, p_kind: c.kind, p_record_id: c.rec.id,
-        p_message: $('intMsg').value.trim() || null, p_ref_item: null,
-        ...(amount != null ? { p_amount: amount } : {}),
-      });
+      // Nur Nachricht: Gibt es zu dem Teil schon eine Unterhaltung, kommt sie dort dazu (send_interest würde die erste überschreiben)
+      let old = null;
+      if (!buy) {
+        const r = await sb.rpc('my_threads');
+        if (r.error) throw r.error;
+        old = (r.data || []).find((t) => t.kind === 'interest' && t.mine && t.other === c.to && t.record_id === c.rec.id);
+      }
+      const { error } = old
+        ? await sb.rpc('send_reply', { p_interest: old.id, p_body: text, p_image: null })
+        : await sb.rpc('send_interest', {
+          p_to: c.to, p_kind: c.kind, p_record_id: c.rec.id,
+          p_message: text || null, p_ref_item: null,
+          ...(amount != null ? { p_amount: amount } : {}),
+        });
       if (error) throw error;
       $('interestDialog').close();
-      toast('Anfrage gesendet');
+      toast(buy ? 'Anfrage gesendet' : 'Nachricht gesendet');
       history.pushState(null, '', location.pathname + location.search); // weiter zu den Nachrichten, dort läuft die Unterhaltung
       await route();
       showView('messages');
@@ -1063,7 +1152,8 @@ const Profile = (() => {
     box.hidden = !o;
     if (!o) return;
     const price = Number(o.amount).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-    box.append(el('b', null, 'Angebot'), el('span', null, price), el('span', 'offer-status', o.listing === 'sold' ? 'verkauft' : OFFER_STATUS[o.status] || o.status));
+    const counter = !!o.by_seller; // Gegenangebot: der Verkäufer hat den Preis genannt, der Käufer antwortet
+    box.append(el('b', null, counter ? 'Gegenangebot' : 'Angebot'), el('span', null, price), el('span', 'offer-status', o.listing === 'sold' ? 'verkauft' : OFFER_STATUS[o.status] || o.status));
     const actions = el('div', 'offer-actions');
     const act = (label, cls, fn) => {
       const b = el('button', cls, label); b.type = 'button';
@@ -1075,6 +1165,8 @@ const Profile = (() => {
       actions.append(b);
     };
     const rpc = async (name, args) => { const { error } = await Cloud.client().rpc(name, args); if (error) throw error; };
+    // o.price kommt erst mit Migration 0066: vorher gibt es den Knopf nicht
+    const canCounter = o.seller && o.listing === 'active' && o.price != null;
     if (o.listing === 'sold') {
       box.append(el('p', 'muted small offer-note', 'Dieses Teil ist verkauft.'));
       if (o.status === 'accepted') {
@@ -1091,13 +1183,17 @@ const Profile = (() => {
         } else if (o.reviewed) box.append(el('p', 'muted small offer-note', 'Du hast diesen Kauf bewertet.'));
         else act('Bewertung abgeben', 'btn primary', () => askReview(o.id, thread.other));
       }
-    } else if (o.status === 'open' && o.seller) {
-      act('Annehmen', 'btn primary', () => rpc('answer_offer', { p_offer: o.id, p_action: 'accept' }));
-      act('Ablehnen', 'btn', () => rpc('answer_offer', { p_offer: o.id, p_action: 'decline' }));
-    } else if (o.status === 'open' && o.buyer) {
-      box.append(el('p', 'muted small offer-note', 'Der Verkäufer hat noch nicht geantwortet.'));
+    } else if (o.status === 'open' && (counter ? o.seller : o.buyer)) { // mein Angebot, die andere Seite ist dran
+      box.append(el('p', 'muted small offer-note', counter ? 'Der Käufer hat noch nicht geantwortet.' : 'Der Verkäufer hat noch nicht geantwortet.'));
       act('Zurückziehen', 'btn', () => rpc('answer_offer', { p_offer: o.id, p_action: 'withdraw' }));
-    } else if (o.status === 'accepted') {
+    } else if (o.status === 'open') {
+      if (counter) box.append(el('p', 'muted small offer-note', 'Der Verkäufer schlägt dir diesen Preis vor.'));
+      act('Annehmen', 'btn primary', () => rpc('answer_offer', { p_offer: o.id, p_action: 'accept' }));
+      if (canCounter) act('Gegenangebot', 'btn', () => askCounter(o));
+      act('Ablehnen', 'btn', () => rpc('answer_offer', { p_offer: o.id, p_action: 'decline' }));
+    } else if (o.status !== 'accepted') { // abgelehnt oder zurückgezogen: der Verkäufer kann trotzdem einen Preis nennen
+      if (canCounter) act('Gegenangebot senden', 'btn', () => askCounter(o));
+    } else {
       box.append(el('p', 'muted small offer-note', 'Die Bezahlung läuft direkt zwischen euch. Empfohlen: PayPal „Waren und Dienstleistungen“, sonst gibt es bei Betrug kein Geld zurück.'));
       if (o.seller) {
         act('Als verkauft markieren', 'btn primary', async () => {
@@ -1116,6 +1212,37 @@ const Profile = (() => {
       }
     }
     if (actions.children.length) box.append(actions);
+  }
+  /* Gegenangebot: der Verkäufer nennt im Chat seinen Preis */
+  let cntCtx = null;
+  function askCounter(o) {
+    if (!thread) return;
+    cntCtx = { thread: thread.id, price: Number(o.price) };
+    $('cntWhat').textContent = thread.other + ' · ' + $('threadItem').textContent;
+    $('cntHint').textContent = 'Verkaufspreis ' + money(o.price) + ', geboten wurden ' + money(o.amount) + '.';
+    $('cntAmt').value = '';
+    $('cntError').textContent = '';
+    $('cntSend').disabled = false;
+    $('counterDialog').showModal();
+  }
+  async function sendCounter() {
+    const c = cntCtx, sb = Cloud.client();
+    if (!c || !sb || $('cntSend').disabled) return;
+    const text = $('cntAmt').value.trim().replace(',', '.'), amount = Number(text);
+    if (!text || !isFinite(amount) || amount < 1) { $('cntError').textContent = 'Bitte gib deinen Preis ein (mindestens 1 €).'; return; }
+    if (amount > c.price) { $('cntError').textContent = 'Dein Preis darf nicht über dem Verkaufspreis liegen.'; return; }
+    $('cntSend').disabled = true;
+    try {
+      const { error } = await sb.rpc('send_counter_offer', { p_thread: c.thread, p_amount: Math.round(amount * 100) / 100 });
+      if (error) throw error;
+      $('counterDialog').close();
+      toast('Gegenangebot gesendet');
+      refreshThread(true);
+    } catch (e) {
+      console.error(e);
+      $('cntError').textContent = (e && e.message) || 'Das hat nicht geklappt.';
+    }
+    $('cntSend').disabled = false;
   }
   async function refreshOffer() {
     const sb = Cloud.client();
@@ -1458,12 +1585,13 @@ const Profile = (() => {
   /* ---------- Navigation ---------- */
   let routeKey = '';
   async function route() {
-    const name = parseHash(), itm = parseItemHash(), otf = parseOutfitHash(), brand = parseBrandHash();
+    const name = parseHash(), itm = parseItemHash(), otf = parseOutfitHash(), brand = parseBrandHash(), mine = parseMineHash();
     const was = viewing, prevKey = routeKey;
-    viewing = !!name || !!itm || !!otf || !!brand;
+    viewing = !!name || !!itm || !!otf || !!brand || !!mine;
     routeKey = location.hash;
     const shrink = was && !viewing ? shrinkOut($('publicView'), prevKey) : null; // Rückbewegung vorbereiten, solange die Seite noch da ist
     body.classList.toggle('viewing-profile', viewing);
+    body.classList.toggle('viewing-own', !!mine); // am Handy mit Logo, wie die Teil-Seite aus dem Feed
     body.classList.toggle('viewing-brand', !!brand); // sieht am Handy aus wie die Suche (ohne Logo)
     if (brand || prevKey.startsWith('#/m/')) document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === (brand ? 'search' : topTab(state.view)))); // unten gehört die Marke zur Suche
     $('publicView').hidden = !viewing;
@@ -1474,6 +1602,7 @@ const Profile = (() => {
     else if (itm) await renderItem(itm.name, itm.id, itm.comment);
     else if (otf) await renderOutfit(otf.name, otf.id);
     else if (brand) await renderBrand(brand);
+    else if (mine) renderOwnItem(mine);
   }
   function leave() {
     const q = new URLSearchParams(location.search);
@@ -1510,6 +1639,9 @@ const Profile = (() => {
     $('peopleClose').onclick = () => $('peopleDialog').close();
     document.querySelectorAll('#msgTabs .msg-tab[data-tab]').forEach((t) => { t.onclick = () => { inboxTab = t.dataset.tab; renderInbox(); }; });
     $('intCancel').onclick = () => $('interestDialog').close();
+    $('cntCancel').onclick = () => $('counterDialog').close();
+    $('cntSend').onclick = sendCounter;
+    $('cntAmt').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendCounter(); } };
     $('repCancel').onclick = () => $('reportDialog').close();
     $('repSend').onclick = sendReport;
     $('intSend').onclick = sendInterest;
@@ -1746,5 +1878,5 @@ const Profile = (() => {
     for (const rec of list) grid.append(feedCard(rec, urls, rec.outfit ? 'outfits' : shape));
   }
 
-  return { avatarFor, reportComment: (user, comment) => askReport(user, null, comment), paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
+  return { showOwnItem, refreshOwnItem, avatarFor, reportComment: (user, comment) => askReport(user, null, comment), paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
 })();

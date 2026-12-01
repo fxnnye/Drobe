@@ -559,7 +559,7 @@ dialog.tooling .up-preview { position: sticky; top: 0; z-index: 3; box-shadow: 0
 #threadPane:not([hidden]) { display: flex; flex-direction: column; height: calc(100dvh - 150px); min-height: 360px; }
 .thread-form { position: sticky; bottom: calc(14px + env(safe-area-inset-bottom)); background: var(--bg); padding-top: 8px; }
 @media (max-width: 700px) {
-  body.in-thread .tabs { display: none; }
+  body.in-thread:not(.viewing-profile) .tabs { display: none; } /* Profil oder Teil aus dem Chat geöffnet: Menüleiste zurück, die Kaufleiste sitzt darauf */
   body.in-thread main { padding-bottom: 8px; }
   #threadPane:not([hidden]) { height: calc(100dvh - 110px); }
 }
@@ -1109,10 +1109,10 @@ input[type=checkbox], input[type=radio] { margin: 0; }
 
 /* Hinzufügen-Seite: eigene Kopfzeile (Schließen, Titel) ohne Logo, Abschnitte mit Überschriften */
 /* Logo nur im Feed; abseits von Feed und Profil gibt es keine sichtbare Kopfzeile mehr (Gäste behalten ihre Anmelde-Knöpfe) */
-@media (max-width: 700px) { .not-feed:not(.guest) .top h1 { display: none; } } /* am Computer und für Besucher bleibt das Logo oben */
+@media (max-width: 700px) { .not-feed:not(.guest, .viewing-own) .top h1 { display: none; } } /* am Computer und für Besucher bleibt das Logo oben */
 /* Am Handy bleibt von der Kopfzeile nur der Streifen für die Statusleiste; die untere Leiste gehört zur Kopfzeile und muss bleiben */
 @media (max-width: 700px) {
-  .not-feed:not(.guest) .top, .viewing-brand:not(.guest) .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
+  .not-feed:not(.guest, .viewing-own) .top, .viewing-brand:not(.guest) .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
   .viewing-brand:not(.guest) .top h1 { display: none; } /* Markenseite wie die Suche */
 }
 .add-bar { position: relative; display: flex; align-items: center; justify-content: center; min-height: 56px; margin: 0 0 var(--s-4, 16px); }
@@ -1170,7 +1170,7 @@ dialog { overscroll-behavior: contain; }
 /* Teile-Fotos sehen überall gleich aus: Weiß hinter dem Teil nimmt im hellen Design das Grau der Fläche an (Multiplizieren).
    Betrifft Karten (Feed, Suche, Schrank), Teil-Seite, eigenes Teil, Outfit-Baukasten und Nachrichten. Outfits stehen auf Weiß, dort ändert sich nichts. */
 .card.feed-card .img.feed-img, .outfits .card.feed-card .img.feed-img { background: var(--gray); }
-.item-photo img, .msg-thumb img { background: none; margin: 0; } /* ohne eigene Fläche, auch in Fenstern */
+.item-photo img, .msg-thumb img { background: none; margin: 0; max-height: none; } /* ohne eigene Fläche und ohne Höhengrenze, auch in Fenstern (sonst steht der Schatten neben dem Teil) */
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) :is(.card .img img, .item-photo img, #itemDialog:not(.tooling) .up-preview img, .pick img, .msg-thumb img) { mix-blend-mode: multiply; } }
 :root[data-theme="light"] :is(.card .img img, .item-photo img, #itemDialog:not(.tooling) .up-preview img, .pick img, .msg-thumb img) { mix-blend-mode: multiply; }
 /* Dunkles Design: Teile-Fotos stehen auf derselben Art heller Fläche wie im hellen Design. So fällt ein Foto mit
@@ -1297,6 +1297,10 @@ dialog.sheet .member .avatar { width: 56px; height: 56px; font-size: 22px; }
   .top > .menu { position: absolute; right: var(--pad-page); top: 0; bottom: 0; margin: auto 0; width: 52px; height: 52px; }
 }
 .offer-card[hidden] { display: none; }
+@media (max-width: 700px) { /* Angebot am Handy: Knöpfe füllen die Zeile, bei drei Knöpfen steht „Annehmen“ allein oben */
+  .offer-card .offer-actions .btn { flex: 1 1 40%; }
+  .offer-card .offer-actions .btn.primary:nth-last-child(3) { flex-basis: 100%; }
+}
 
 /* Handy, öffentliches Profil: Melden und Sperren beginnen links bündig mit dem Beschreibungstext (58 px wären Kante auf Textlinie, 5 px weiter links nach Wunsch) */
 
@@ -1702,6 +1706,7 @@ body:not(.guest) .web-lang { display: none; }
   /* Fenster: alle von unten, Knöpfe unten über die ganze Breite */
   dialog.bsheet .x-close { display: none; }
   dialog.bsheet .dlg-x { display: block; position: sticky; top: 0; z-index: 6; float: right; margin: -6px -8px 0 8px; background: var(--bg); }
+  dialog.sheet.bsheet .dlg-x { align-self: flex-end; } /* in Listen-Fenstern wirkt float nicht: ✕ trotzdem oben rechts */
   #itemDialog .dlg-x { position: absolute; top: 28px; right: 24px; float: none; margin: 0; background: color-mix(in srgb, var(--bg) 88%, transparent); box-shadow: 0 1px 6px rgba(0, 0, 0, .16); }
   #itemDialog:not(.viewing) .dlg-x, #itemDialog:not(.viewing)::before { display: none; }
   dialog.bsheet form > .row:last-child { flex-wrap: nowrap; }

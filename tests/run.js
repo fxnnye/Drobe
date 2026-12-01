@@ -609,6 +609,8 @@ test('Englisch: Sätze mit Zahlen, Namen und Serverfehler', async () => {
     eq(tr('Das bist du selbst.'), 'That is you.');
     eq(tr('Annehmen'), 'Accept'); eq(tr('Als verkauft markieren'), 'Mark as sold');
     eq(tr('Angebot abgelehnt.'), 'Offer declined.');
+    eq([tr('Gegenangebot'), tr('Gegenangebot: 45,00 €.'), tr('Gegenangebot abgelehnt.')], ['Counter-offer', 'Counter-offer: 45,00 €.', 'Counter-offer declined.']);
+    eq(tr('Verkaufspreis 50,00 €, geboten wurden 40,00 €.'), 'Listed at 50,00 €, offered 40,00 €.');
     eq(tr('Aktuell gespeichert: 4 Teile, 2 Outfits.'), 'Currently saved: 4 items, 2 outfits.');
     eq(tr('24 Teile · 3 Outfits'), '24 items · 3 outfits');
     eq(tr('3 Teile · 1 fehlt · Öffentlich'), '3 items · 1 missing · Public');
@@ -706,6 +708,89 @@ test('Chat am Handy: bei offener Tastatur endet die Unterhaltung darüber, iOS h
   }
 });
 
+/* ---------- Gegenangebote im Chat ---------- */
+group('Angebote');
+// Unterhaltung mit nachgebautem Server: offer ist die aktuelle Antwort von thread_offer
+const withOffer = async (offer, fn) => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
+  const calls = [], state = { offer: { id: 'o1', status: 'open', amount: 40, price: 50, listing: 'active', item_id: 'x', by_seller: false, buyer: false, seller: false, ...offer }, fail: null };
+  const sb = {
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (name === 'open_direct_chat') return { data: 'angebot-chat', error: null };
+      if (name === 'thread_offer') return { data: { ...state.offer }, error: null };
+      if (name === 'send_counter_offer') {
+        if (state.fail) return { data: null, error: { message: state.fail } };
+        Object.assign(state.offer, { id: 'o2', status: 'open', amount: args.p_amount, by_seller: true });
+      }
+      return { data: [], error: null };
+    },
+  };
+  const card = d.getElementById('threadOffer');
+  const buttons = () => [...card.querySelectorAll('.offer-actions button')].map((b) => b.textContent);
+  const press = (label) => [...card.querySelectorAll('.offer-actions button')].find((b) => b.textContent === label).click();
+  try {
+    C.client = () => sb;
+    C.user = () => ({ id: 'me', name: 'ich' });
+    await W('Profile').openUserChat('mara');
+    ok(await until(() => !card.hidden && card.textContent.includes('€')), 'Angebotskarte fehlt');
+    await fn({ d, w, calls, state, card, buttons, press });
+  } finally {
+    d.getElementById('counterDialog').close();
+    W('Profile').leaveThread();
+    card.replaceChildren(); card.hidden = true;
+    C.client = client; C.user = user; W('showView')(view);
+  }
+};
+
+test('Verkäufer: Annehmen, Gegenangebot, Ablehnen', () => withOffer({ seller: true }, async ({ d, calls, card, buttons, press }) => {
+  eq(buttons(), ['Annehmen', 'Gegenangebot', 'Ablehnen']);
+  press('Gegenangebot');
+  const dlg = d.getElementById('counterDialog'), amt = d.getElementById('cntAmt'), err = d.getElementById('cntError'), send = d.getElementById('cntSend');
+  ok(dlg.open, 'Fenster fehlt');
+  ok(d.getElementById('cntHint').textContent.includes('50,00') && d.getElementById('cntHint').textContent.includes('40,00'), 'Preise fehlen');
+  for (const [value, text] of [['', 'mindestens 1'], ['abc', 'mindestens 1'], ['0', 'mindestens 1'], ['50,01', 'nicht über']]) {
+    amt.value = value; send.click();
+    await until(() => err.textContent.includes(text));
+    ok(err.textContent.includes(text), 'Hinweis bei „' + value + '“: ' + err.textContent);
+  }
+  eq(calls.filter(([n]) => n === 'send_counter_offer').length, 0, 'ungültiger Preis wurde gesendet');
+  amt.value = '45,50'; send.click();
+  ok(await until(() => card.textContent.includes('Gegenangebot') && card.textContent.includes('45,50')), 'Gegenangebot fehlt in der Karte');
+  eq(calls.filter(([n]) => n === 'send_counter_offer').map(([, a]) => a.p_amount), [45.5]);
+  ok(await until(() => !dlg.open), 'Fenster bleibt offen');
+  eq(buttons(), ['Zurückziehen']);
+  ok(card.textContent.includes('Der Käufer hat noch nicht geantwortet.'));
+}));
+
+test('Gegenangebot: Fehler vom Server bleibt im Fenster stehen', () => withOffer({ seller: true }, async ({ d, state, press }) => {
+  state.fail = 'Das Teil ist gerade reserviert, verkauft oder nicht mehr im Angebot.';
+  press('Gegenangebot');
+  d.getElementById('cntAmt').value = '45'; d.getElementById('cntSend').click();
+  ok(await until(() => d.getElementById('cntError').textContent === state.fail), 'Fehler fehlt');
+  ok(d.getElementById('counterDialog').open);
+  eq(d.getElementById('cntSend').disabled, false);
+}));
+
+test('Käufer beantwortet das Gegenangebot', () => withOffer({ buyer: true, by_seller: true }, async ({ calls, card, buttons, press }) => {
+  eq(card.querySelector('b').textContent, 'Gegenangebot');
+  eq(buttons(), ['Annehmen', 'Ablehnen']);
+  press('Annehmen');
+  ok(await until(() => calls.some(([n, a]) => n === 'answer_offer' && a.p_offer === 'o1' && a.p_action === 'accept')), 'Annehmen kam nicht an');
+}));
+
+test('Käufer mit eigenem Angebot wartet nur', () => withOffer({ buyer: true }, async ({ card, buttons }) => {
+  eq(card.querySelector('b').textContent, 'Angebot');
+  eq(buttons(), ['Zurückziehen']);
+}));
+
+test('Gegenangebot-Knopf: auch nach Ablehnen, nicht bei reserviertem Teil oder vor der Datenbank-Änderung', async () => {
+  await withOffer({ seller: true, status: 'declined' }, async ({ buttons }) => eq(buttons(), ['Gegenangebot senden']));
+  await withOffer({ buyer: true, status: 'declined' }, async ({ buttons }) => eq(buttons(), []));
+  await withOffer({ seller: true, status: 'declined', listing: 'reserved' }, async ({ buttons }) => eq(buttons(), []));
+  await withOffer({ seller: true, price: undefined }, async ({ buttons }) => eq(buttons(), ['Annehmen', 'Ablehnen']));
+});
+
 /* ---------- Live: die echte Datenbank ohne Anmeldung ---------- */
 group('Live (ohne Anmeldung)');
 let API = null;
@@ -725,7 +810,7 @@ for (const [fn, args] of [
   ['my_threads', {}], ['my_follows', {}], ['my_followers', {}], ['my_username', {}], ['my_saves', {}], ['my_save_ids', {}], ['my_blocks', {}], ['my_interests', {}],
   ['is_admin', {}], ['has_role', { p_role: 'admin' }], ['admin_set_flex', { p_username: 'fxnnye', p_kind: 'item', p_id: 'x' }], ['admin_remove_flex', { p_entry: '00000000-0000-0000-0000-000000000000' }], ['answer_offer', { p_offer: '00000000-0000-0000-0000-000000000000', p_action: 'accept' }], ['admin_reports', {}], ['admin_errors', {}], ['admin_overview', {}], ['admin_members', {}], ['admin_set_ban', { p_username: 'x', p_ban: true }], ['admin_member_content', { p_username: 'x' }], ['admin_remove_content', { p_username: 'x', p_kind: 'items', p_id: 'x' }], ['admin_log_list', {}], ['admin_send_message', { p_username: 'x', p_text: 'x' }], ['admin_thread', { p_username: 'x' }], ['admin_member_id', { p_username: 'x' }], ['admin_delete_account', { p_username: 'x' }], ['admin_reports_for', { p_username: 'x' }], ['admin_legit_clear', { p_report: '00000000-0000-0000-0000-000000000000' }], ['admin_legit_clear_item', { p_username: 'x', p_id: 'x' }], ['admin_legit_list', {}], ['admin_legit_votes', { p_username: 'x', p_id: 'x' }], ['admin_legit_fake', { p_username: 'x', p_id: 'x' }], ['admin_listings', {}], ['admin_orders', {}], ['admin_open_transfers', {}], ['admin_order_chat', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_force_receipt', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_undo_sale', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_reviews', {}], ['admin_review_delete', { p_id: '00000000-0000-0000-0000-000000000000' }], ['admin_hidden_list', {}], ['admin_set_hidden', { p_username: 'x', p_kind: 'items', p_id: 'x', p_hidden: true }], ['admin_banned_list', {}], ['admin_flex_list', {}], ['admin_roles_list', {}], ['admin_set_role', { p_username: 'x', p_role: 'admin', p_grant: true }], ['delete_my_account', {}], ['my_profile_text', {}],
   ['update_my_profile', { p_bio: 'x', p_city: 'y' }], ['toggle_follow', { p_username: 'fxnnye' }], ['toggle_save', { p_username: 'fxnnye', p_item: 'x' }],
-  ['open_direct_chat', { p_username: 'fxnnye' }],
+  ['open_direct_chat', { p_username: 'fxnnye' }], ['send_counter_offer', { p_thread: '00000000-0000-0000-0000-000000000000', p_amount: 1 }],
   ['send_interest', { p_to: 'fxnnye', p_kind: 'interest', p_record_id: 'x' }], ['report_user', { p_username: 'fxnnye', p_reason: 'spam' }],
   ['add_item_comment', { p_username: 'fxnnye', p_id: 'x', p_body: 'x' }], ['delete_item_comment', { p_comment: '00000000-0000-0000-0000-000000000000' }], ['report_comment', { p_comment: '00000000-0000-0000-0000-000000000000', p_reason: 'spam' }],
   ['set_block', { p_username: 'fxnnye', p_block: true }], ['send_reply', { p_interest: '00000000-0000-0000-0000-000000000000', p_body: 'x' }],
@@ -1399,6 +1484,51 @@ test('Bearbeiten: neues Titelbild wird freigestellt, sonst kein Speichern; weite
   $('itViewPhotos').querySelectorAll('.photo-pick')[2].click();
   eq($('itemPreview').classList.contains('plain'), true);
 }));
+test('Eigenes Teil: am Handy eine Seite wie bei anderen mit „Bearbeiten“ unten, am Computer das Fenster', async () => {
+  const w = frame.contentWindow, d = w.document, width = frame.style.width, P = W('Profile'), list = W('items');
+  const blob = await png(40, 40, (x) => { x.fillStyle = '#333'; x.fillRect(8, 8, 24, 24); });
+  const rec = { id: 'eigenes1', name: 'Jacke', category: 'Jacken', brand: 'Yeezy', size: 'XL', cond: 'Gut', price: 350, vis: 'sale', blob };
+  const wait = () => new Promise((r) => setTimeout(r, 400));
+  const dlg = d.getElementById('itemDialog');
+  const shut = () => { if (dlg.open) w.HTMLDialogElement.prototype.close.call(dlg); }; // ohne Ausfahr-Bewegung, die läuft im unsichtbaren Rahmen nicht sicher zu Ende
+  list.push(rec);
+  try {
+    frame.style.width = '390px'; await wait();
+    shut(); // Rest eines früheren Tests
+    P.showOwnItem(rec); await wait();
+    eq([w.location.hash, d.getElementById('itemDialog').open, d.body.classList.contains('viewing-own')], ['#/t/eigenes1', false, true]);
+    const view = d.getElementById('publicView'), bar = d.getElementById('buyBar');
+    eq([view.querySelector('.item-name').textContent, [...view.querySelectorAll('.item-sub span')].map((n) => n.textContent), !!view.querySelector('.pub-back')], ['Jacke', ['Yeezy', 'XL', 'Gut'], true]);
+    eq([[...bar.querySelectorAll('.btn')].map((b) => b.textContent), w.getComputedStyle(bar).position], [['Bearbeiten'], 'fixed']);
+    rec.name = 'Neue Jacke'; P.refreshOwnItem();
+    eq(view.querySelector('.item-name').textContent, 'Neue Jacke');
+    bar.querySelector('.btn').click(); await wait();
+    eq([d.getElementById('itemDialog').open, d.getElementById('itemDialog').classList.contains('viewing')], [true, false]);
+    shut(); await wait();
+    w.history.back(); await wait();
+    eq([view.hidden, d.body.classList.contains('viewing-own')], [true, false]);
+    frame.style.width = '1000px'; await wait();
+    P.showOwnItem(rec); await wait();
+    eq([w.location.hash, d.getElementById('itemDialog').open], ['', true]);
+  } finally {
+    shut();
+    if (w.location.hash) { w.history.replaceState(null, '', w.location.pathname + w.location.search); w.dispatchEvent(new w.HashChangeEvent('hashchange')); }
+    frame.style.width = width; list.splice(list.indexOf(rec), 1); await wait();
+  }
+});
+test('Anzeige-Fenster zum Chat: Foto füllt die Kachel, ✕ steht oben rechts', async () => {
+  const w = frame.contentWindow, d = w.document, width = frame.style.width, dlg = d.getElementById('oldItemDialog'), box = d.getElementById('oldItemBody');
+  const wait = () => new Promise((r) => setTimeout(r, 500));
+  try {
+    frame.style.width = '390px'; await wait();
+    const ph = d.createElement('div'), img = d.createElement('img');
+    ph.className = 'item-photo'; ph.append(img); box.replaceChildren(ph);
+    dlg.showModal(); await wait();
+    eq(Math.round(img.offsetHeight), Math.round(ph.clientHeight));
+    const x = dlg.querySelector('.dlg-x');
+    ok(x.offsetLeft > dlg.clientWidth / 2, '✕ steht links: ' + x.offsetLeft);
+  } finally { if (dlg.open) w.HTMLDialogElement.prototype.close.call(dlg); box.replaceChildren(); frame.style.width = width; await wait(); }
+});
 test('Abgleich: weitere Fotos hochladen, entfernen, auf neuem Gerät holen, mit dem Teil löschen', () => withPhotoApp(async ({ w }) => {
   const code = await text('cloud.js');
   w.eval(code.replace('const Cloud = (() => {', 'window.__sync = (() => {').replace('return { boot,', 'return { use: (c, u) => { sb = c; user = u; }, flush, pull, boot,'));
@@ -1668,6 +1798,100 @@ test('Eigenes Teil: Kommentare stehen auch in meiner Ansicht', async () => {
     ok(await until(() => d.querySelector('#itView .comments .com')), 'Kommentare fehlen');
     eq(server.calls.find(([n]) => n === 'item_comments')[1], { p_username: 'ich', p_id: 'a' });
   } finally { d.getElementById('itView').replaceChildren(); C.client = client; C.user = user; }
+});
+test('Eigene Teil-Seite am Handy: Kommentare stehen ganz unten', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Stark', can_delete: true }]);
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, list = W('items'), width = frame.style.width;
+  const blob = await png(40, 40, (x) => { x.fillStyle = '#333'; x.fillRect(8, 8, 24, 24); });
+  const rec = { id: 'eigenes2', name: 'Jacke', category: 'Jacken', vis: 'public', blob };
+  list.push(rec);
+  try {
+    frame.style.width = '390px'; await new Promise((r) => setTimeout(r, 400));
+    C.client = () => server.sb;
+    C.user = () => ich;
+    W('Profile').showOwnItem(rec);
+    // auf den eigenen Aufruf warten, sonst zählt noch die vorige Seite
+    ok(await until(() => server.calls.some(([n]) => n === 'item_comments') && d.querySelector('#publicView .item-info > .comments:last-child .com')), 'Kommentare fehlen auf der eigenen Seite');
+    eq(server.calls.find(([n]) => n === 'item_comments')[1], { p_username: 'ich', p_id: 'eigenes2' });
+  } finally {
+    if (w.location.hash) { w.history.replaceState(null, '', w.location.pathname + w.location.search); w.dispatchEvent(new w.HashChangeEvent('hashchange')); }
+    C.client = client; C.user = user; frame.style.width = width; list.splice(list.indexOf(rec), 1);
+    await new Promise((r) => setTimeout(r, 400));
+  }
+});
+test('iPhone-App: Tastaturwechsel lässt die Seite beim Kommentarfeld, im Chat geht sie nach oben', () => {
+  const w = frame.contentWindow, d = w.document, scrollTo = w.scrollTo, calls = [];
+  const plain = d.createElement('input'), form = d.createElement('div'), chat = d.createElement('input');
+  form.className = 'thread-form'; form.append(chat); d.body.append(plain, form);
+  try {
+    w.scrollTo = (...a) => calls.push(a);
+    plain.focus(); w.JawnzKB(300);
+    eq(calls.length, 0);
+    chat.focus(); w.JawnzKB(300);
+    eq(calls, [[0, 0]]);
+  } finally { chat.blur(); w.JawnzKB(0); w.scrollTo = scrollTo; plain.remove(); form.remove(); }
+});
+test('Teil aus dem Chat geöffnet: Menüleiste bleibt da, die Kaufleiste sitzt fest darauf', async () => {
+  const w = frame.contentWindow, d = w.document, b = d.body, width = frame.style.width, view = w.eval('state.view');
+  const wait = () => new Promise((r) => setTimeout(r, 400));
+  const shown = () => w.getComputedStyle(d.querySelector('nav.tabs')).display !== 'none';
+  try {
+    frame.style.width = '390px'; await wait();
+    b.classList.add('in-thread');
+    eq(shown(), false);
+    b.classList.add('viewing-profile');
+    eq(shown(), true);
+    b.classList.remove('viewing-profile');
+    W('showView')('feed'); // die Tests laufen ohne Anmeldung, Feed ist immer offen
+    eq([b.classList.contains('in-thread'), shown()], [false, true]);
+  } finally { b.classList.remove('in-thread', 'viewing-profile'); W('showView')(view); frame.style.width = width; await wait(); }
+});
+test('Fremdes Teil: Kaufen nur bei „Zum Verkauf“, sonst nur eine Nachricht zum Teil', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, width = frame.style.width;
+  const calls = []; let threads = [];
+  const items = [{ id: 'nur', path: 'p1', name: 'Jacke', vis: 'public' }, { id: 'kauf', path: 'p2', name: 'Hose', vis: 'sale', price: 40 }];
+  const sb = {
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (name === 'public_profile') return { data: { username: 'mara', items, outfits: [], showcase: [], followers: 0 }, error: null };
+      if (name === 'my_threads') return { data: threads, error: null };
+      return { data: null, error: null };
+    },
+    storage: { from: () => ({ createSignedUrls: async (paths) => ({ data: paths.map((p) => ({ path: p, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })), error: null }), list: async () => ({ data: [], error: null }) }) },
+  };
+  const wait = () => new Promise((r) => setTimeout(r, 500));
+  const $ = (id) => d.getElementById(id);
+  const go = () => $('buyBar').querySelector('.btn.primary');
+  const sent = () => calls.filter(([n]) => n === 'send_interest' || n === 'send_reply');
+  const shut = () => { if ($('interestDialog').open) w.HTMLDialogElement.prototype.close.call($('interestDialog')); };
+  try {
+    frame.style.width = '390px';
+    C.client = () => sb; C.user = () => ich;
+    w.location.hash = '#/i/mara/kauf';
+    ok(await until(() => go() && go().textContent === 'Kaufanfrage senden'), 'Kaufknopf fehlt');
+    w.location.hash = '#/i/mara/nur';
+    ok(await until(() => go() && go().textContent === 'Nachricht schicken'), 'Nachrichtknopf fehlt');
+    go().click();
+    eq([$('intTitle').textContent, $('intMsgLbl').textContent, $('intAmtWrap').hidden, $('intPayHint').hidden, $('intNoPay').hidden], ['Nachricht schicken', 'Nachricht', true, true, true]);
+    $('intSend').click(); await wait();
+    eq([$('intError').textContent, sent().length], ['Bitte schreib etwas.', 0]);
+    $('intMsg').value = 'Welche Maße?'; $('intSend').click();
+    ok(await until(() => sent().length === 1), 'nicht gesendet');
+    eq(sent()[0], ['send_interest', { p_to: 'mara', p_kind: 'interest', p_record_id: 'nur', p_message: 'Welche Maße?', p_ref_item: null }]);
+    await wait(); shut();
+    threads = [{ id: 't1', kind: 'interest', mine: true, other: 'mara', record_id: 'nur' }];
+    w.location.hash = '#/i/mara/nur';
+    ok(await until(() => go() && go().textContent === 'Nachricht schicken'), 'Nachrichtknopf fehlt');
+    go().click(); $('intMsg').value = 'Noch eine Frage'; $('intSend').click();
+    ok(await until(() => sent().length === 2), 'zweite Nachricht nicht gesendet');
+    eq(sent()[1], ['send_reply', { p_interest: 't1', p_body: 'Noch eine Frage', p_image: null }]);
+    await wait();
+  } finally {
+    shut();
+    C.client = client; C.user = user;
+    if (w.location.hash) { w.history.replaceState(null, '', w.location.pathname + w.location.search); w.dispatchEvent(new w.HashChangeEvent('hashchange')); }
+    W('showView')('feed'); frame.style.width = width; await wait();
+  }
 });
 
 /* ---------- Lauf ---------- */
