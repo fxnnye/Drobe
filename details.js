@@ -77,29 +77,17 @@ function buildDetails(box, visBox, p, kind) {
       + sel('rarity', 'Seltenheit', '<option value="">–</option>' + RARITIES.map((c) => `<option>${c}</option>`).join(''))
     : '';
   const sale = kind === 'items'
-    ? `<label class="field" id="${p}priceRow">Preis (€, optional)<input type="text" id="${p}price" inputmode="decimal" maxlength="9"></label>
-        <label class="check" id="${p}pinRow" hidden><input type="checkbox" id="${p}pin"> Oben im Profil anpinnen (Showcase, max. 6)</label>`
+    ? `<label class="field" id="${p}priceRow">Preis (€, optional)<input type="text" id="${p}price" inputmode="decimal" maxlength="9"></label>`
     : '';
   box.innerHTML = `<div class="more-grid">${text('brand')}${text('size')}${extra}${text('sku', ' it-wide')}</div>`; // selten gebraucht: Artikelnummer zuletzt
   visBox.innerHTML = `${sel('vis', 'Sichtbarkeit', visOpts)}${sale}
     <p class="muted small">Bei „Öffentlich“ und „Zum Verkauf“ sehen andere das Teil samt Notizen.</p>`;
-  $(p + 'vis').onchange = () => syncVisRows(p);
-}
-function syncVisRows(p) {
-  const v = $(p + 'vis').value;
-  if ($(p + 'priceRow')) {
-        $(p + 'pinRow').hidden = v === 'private'; // Anpinnen nur bei Teilen, die andere überhaupt sehen
-  }
 }
 function fillDetails(p, rec) {
   for (const k of Object.keys(DETAIL_TEXT)) $(p + k).value = rec[k] || '';
   if ($(p + 'cond')) { $(p + 'cond').value = rec.cond || ''; $(p + 'rarity').value = rec.rarity || ''; $(p + 'color').value = rec.color || ''; }
   $(p + 'vis').value = visOf(rec);
-  if ($(p + 'price')) {
-    $(p + 'price').value = rec.price != null ? String(rec.price).replace('.', ',') : '';
-    $(p + 'pin').checked = typeof Profile !== 'undefined' && Profile.isPinned(rec.id);
-  }
-  syncVisRows(p);
+  if ($(p + 'price')) $(p + 'price').value = rec.price != null ? String(rec.price).replace('.', ',') : '';
 }
 // Liest die Felder zurück in den Eintrag; false, wenn der Preis nicht stimmt
 function readDetails(p, kind, rec) {

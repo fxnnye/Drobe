@@ -1,8 +1,7 @@
-// Öffentliche Profile: Ansicht für Gäste und Besucher (#/u/<name>), Vorschau des eigenen Profils und der Showcase.
+// Öffentliche Profile: Ansicht für Gäste und Besucher (#/u/<name>), Vorschau des eigenen Profils.
 // Besucher bekommen Daten nur über die Funktion `public_profile` auf dem Server (siehe supabase-phase3.sql):
 // Was nicht öffentlich ist, wird dort gar nicht erst ausgeliefert. Dieser Code zeigt nur an, was zurückkommt.
 const Profile = (() => {
-  const SHOWCASE_MAX = 6;
   const parseHash = () => { const m = /^#\/u\/([a-z0-9._-]{3,20})$/i.exec(location.hash); return m ? m[1].toLowerCase() : null; };
   const parseItemHash = () => { const m = /^#\/i\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})(?:\/k\/([A-Za-z0-9-]{1,40}))?$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2], comment: m[3] } : null; }; // „/k/…“: Link auf einen Kommentar
   const parseOutfitHash = () => { const m = /^#\/o\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2] } : null; };
@@ -21,44 +20,6 @@ const Profile = (() => {
   const body = document.body;
   let viewing = false;
   let started = false;
-  let showcase = []; // IDs der eigenen angepinnten Teile
-
-  /* ---------- Eigener Showcase ---------- */
-  const scKey = () => 'jawnz-showcase-' + Cloud.user().id;
-  const readLocal = () => { try { return JSON.parse(localStorage.getItem(scKey()) || 'null'); } catch (e) { return null; } };
-  const writeLocal = (ids, dirty) => { try { localStorage.setItem(scKey(), JSON.stringify({ ids, dirty })); } catch (e) { /* nur lokal, egal */ } };
-
-  async function pushShowcase() {
-    const sb = Cloud.client(), u = Cloud.user();
-    if (!sb || !u || !navigator.onLine) return;
-    const { error } = await sb.from('profiles').update({ showcase }).eq('user_id', u.id);
-    if (error) throw error;
-    writeLocal(showcase, false);
-  }
-  async function loadOwn() {
-    const sb = Cloud.client(), u = Cloud.user();
-    if (!sb || !u) return;
-    const local = readLocal();
-    showcase = local ? local.ids : [];
-    try {
-      if (local && local.dirty) { await pushShowcase(); return; }
-      if (!navigator.onLine) return;
-      const { data, error } = await sb.from('profiles').select('showcase').maybeSingle();
-      if (error) throw error;
-      if (data) { showcase = data.showcase || []; writeLocal(showcase, false); }
-    } catch (e) { console.error(e); /* Profil-Tabelle fehlt noch oder kein Netz: lokaler Stand bleibt */ }
-  }
-  const isPinned = (id) => showcase.includes(id);
-  // Pinnt ein Teil an oder löst es; false, wenn schon 6 angepinnt sind
-  function setPinned(id, on) {
-    const has = showcase.includes(id);
-    if (on === has) return true;
-    if (on && showcase.length >= SHOWCASE_MAX) { toast('Du kannst bis zu ' + SHOWCASE_MAX + ' Teile anpinnen'); return false; }
-    showcase = on ? [...showcase, id] : showcase.filter((x) => x !== id);
-    writeLocal(showcase, true);
-    pushShowcase().catch((e) => console.error(e)); // klappt es nicht, bleibt der Stand lokal markiert und geht beim nächsten Start hoch
-    return true;
-  }
 
   /* ---------- Öffentliche Ansicht ---------- */
   async function signedUrls(sb, paths) {
@@ -235,8 +196,6 @@ const Profile = (() => {
     }
 
     // Gleicher Aufbau wie das eigene Profil: Reiter Schrank und Outfits; im Schrank Kategorie-Chips
-    const byId = new Map(data.items.map((i) => [i.id, i]));
-    const pinned = data.showcase.map((id) => byId.get(id)).filter(Boolean);
     if (!data.items.length && !data.outfits.length) { box.append(el('p', 'muted', 'Hier ist noch nichts öffentlich.')); return; }
     const tabs = el('div', 'subtabs');
     tabs.setAttribute('role', 'tablist');
@@ -274,7 +233,6 @@ const Profile = (() => {
       placeIndicator(tabs);
       pane.replaceChildren();
       if (tab === 'closet') {
-        if (pinned.length) pane.append(section('Showcase', pinned.map(itemTile), 'pub-showcase'));
         pane.append(catRow, catList);
         paintCats();
       } else if (tab === 'outfits') {
@@ -1214,7 +1172,6 @@ const Profile = (() => {
           const it = typeof itemById === 'function' ? itemById(o.item_id) : null;
           if (it) {
             applyVisibility(it, 'private');
-            setPinned(it.id, false);
             await dbPut('items', it);
             if (typeof renderCloset === 'function') renderCloset();
           }
@@ -1629,7 +1586,6 @@ const Profile = (() => {
 
   function wire() {
     window.addEventListener('hashchange', route);
-    window.addEventListener('online', () => { if (readLocalSafe()?.dirty) pushShowcase().catch((e) => console.error(e)); });
     document.querySelector('.tabs').addEventListener('click', () => { if (viewing) leave(); });
     $('meProfile').onclick = openProfileEdit;
     wireCrop();
@@ -1675,12 +1631,11 @@ const Profile = (() => {
       location.hash = '#/u/' + u.name;
     };
   }
-  const readLocalSafe = () => { try { return Cloud.user() ? readLocal() : null; } catch (e) { return null; } };
 
   // Wird vom Konto-Code nach dem Start (Gast oder angemeldet) aufgerufen
   async function start() {
     if (!started) { started = true; wire(); wireThread(); }
-    if (Cloud.user()) { if (typeof Push !== 'undefined') Push.start(); loadOwn(); loadInbox(false); loadSocial(); loadOwnText(); loadOwnRating(); checkReportUpdates(); }
+    if (Cloud.user()) { if (typeof Push !== 'undefined') Push.start(); loadInbox(false); loadSocial(); loadOwnText(); loadOwnRating(); checkReportUpdates(); }
     await route();
   }
 
@@ -1894,5 +1849,5 @@ const Profile = (() => {
     for (const rec of list) grid.append(feedCard(rec, urls, rec.outfit ? 'outfits' : shape));
   }
 
-  return { showOwnItem, refreshOwnItem, avatarFor, reportComment: (user, comment) => askReport(user, null, comment), paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
+  return { showOwnItem, refreshOwnItem, avatarFor, reportComment: (user, comment) => askReport(user, null, comment), paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
 })();
