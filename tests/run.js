@@ -923,7 +923,7 @@ test('Marke antippen: eigene Seite nur mit dieser Marke, weiter filterbar, Zurü
     // Am Handy wie die Suche: Zurück und Suchfeld oben, Marke vorausgewählt im Filter, mit Vorschlägen wie beim Hochladen
     const head = q('.brand-head')[0];
     ok(head && head.querySelector('.so-lens') && head.querySelector('.so-photo input') && !q('.brand-title').length, 'Suchleiste fehlt');
-    eq(head.querySelector('input[type=text]').placeholder, 'Marke oder Teil suchen');
+    eq([head.querySelector('input[type=text]').value, head.querySelector('input[type=text]').placeholder], ['', '']); // im Suchfeld steht nichts
     ok(w.getComputedStyle(head.querySelector('.so-back')).display !== 'none', 'Zurück fehlt');
     set('Marke', 'stü');
     ok(await until(() => cards() === 3), 'halb getippte Marke findet nicht alle passenden: ' + cards());

@@ -1602,7 +1602,7 @@ const Profile = (() => {
     };
     const input = (placeholder, max) => Object.assign(el('input'), { type: 'text', placeholder, maxLength: max, autocomplete: 'off' });
     const select = (options) => { const s = el('select'); for (const [value, text] of options) s.append(new Option(text, value)); return s; };
-    const search = field(input(phone ? 'Marke oder Teil suchen' : 'Teil suchen', 60), 'q', 'In dieser Marke suchen');
+    const search = field(input(phone ? '' : 'Teil suchen', 60), 'q', 'In dieser Marke suchen'); // am Handy leer: die Marke steht im Filter
     const filters = [
       field(select([['', 'Alle Angebote'], ['public', 'Öffentlich'], ['sale', 'Kaufen']]), 'kind', 'Angebot'),
       field(select([['', 'Farbe'], ...COLORS.map((c) => [c, c])]), 'color', 'Farbe'),
