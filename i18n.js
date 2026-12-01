@@ -139,7 +139,7 @@ const I18N = {
     'Angebot angenommen. Die Bezahlung läuft direkt zwischen euch.': 'Offer accepted. Payment is arranged directly between you two.',
     'Angebot abgelehnt.': 'Offer declined.',
     'Angebot zurückgezogen.': 'Offer withdrawn.',
-    'Angebot machen': 'Make an offer', 'Du kannst dem Käufer einen Preis vorschlagen.': 'You can suggest a price to the buyer.',
+    'Angebot machen': 'Make an offer', 'Verhandeln': 'Negotiate', 'Du kannst dem Käufer einen Preis vorschlagen.': 'You can suggest a price to the buyer.',
     'Das Teil steht nicht zum Verkauf. Nimmt der Käufer an, wird es zu diesem Preis reserviert.': 'The item is not for sale. If the buyer accepts, it is reserved at this price.',
     'Der Preis darf höchstens 100.000 € sein.': 'The price can be 100,000 € at most.',
     'Gegenangebot': 'Counter-offer', 'Gegenangebot senden': 'Send counter-offer', 'Gegenangebot gesendet': 'Counter-offer sent', 'Dein Preis (€)': 'Your price (€)',

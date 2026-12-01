@@ -792,10 +792,15 @@ test('Gegenangebot-Knopf: auch nach Ablehnen, nicht bei reserviertem Teil oder v
   await withOffer({ seller: true, can_offer: undefined }, async ({ buttons }) => eq(buttons(), ['Annehmen', 'Ablehnen']));
 });
 
-test('Verkäufer macht ein Angebot, auch ohne Angebot des Käufers und ohne Verkaufspreis', () => withOffer({ none: true, seller: true, id: undefined, amount: undefined, price: null, listing: undefined, status: undefined }, async ({ d, calls, card, buttons, press }) => {
-  ok(card.textContent.includes('Du kannst dem Käufer einen Preis vorschlagen.'), 'Hinweis fehlt');
-  eq(buttons(), ['Angebot machen']);
-  press('Angebot machen');
+test('Verkäufer macht ein Angebot, auch ohne Angebot des Käufers und ohne Verkaufspreis', () => withOffer({ none: true, seller: true, id: undefined, amount: undefined, price: null, listing: undefined, status: undefined }, async ({ d, calls, card }) => {
+  // Handy: „Verhandeln“ sitzt rechts im grauen Feld mit dem Teil, keine eigene Karte
+  const act = d.getElementById('threadItemAct'), item = d.getElementById('threadItemBox');
+  ok(await until(() => act.querySelector('button')), 'Knopf fehlt im grauen Feld');
+  eq(act.textContent, 'Verhandeln');
+  eq(card.hidden, true, 'eigene Karte sollte fehlen');
+  const a = act.getBoundingClientRect(), b = item.getBoundingClientRect();
+  ok(a.right <= b.right && a.right > b.right - 40, 'Knopf sitzt nicht rechts im Feld');
+  act.querySelector('button').click();
   const dlg = d.getElementById('counterDialog'), err = d.getElementById('cntError');
   ok(dlg.open, 'Fenster fehlt');
   eq(d.getElementById('cntTitle').textContent, 'Angebot machen');

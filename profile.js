@@ -1127,16 +1127,13 @@ const Profile = (() => {
     // can_offer kommt vom Server (Migration 0067): der Verkäufer kann einen Preis nennen, solange das Teil frei ist
     const canCounter = !!(o.seller && o.can_offer);
     if (o.none) {
-      if (window.matchMedia('(min-width: 701px)').matches) {
-        // Computer: der Knopf sitzt rechts im grauen Feld mit dem Teil, eine eigene Karte gibt es nicht
-        const b = el('button', 'btn primary', 'Angebot machen'); b.type = 'button';
-        b.onclick = () => askCounter(o);
-        $('threadItemAct').append(b);
-        box.hidden = true;
-        return;
-      }
-      box.append(el('p', 'muted small offer-note', 'Du kannst dem Käufer einen Preis vorschlagen.'));
-      act('Angebot machen', 'btn primary', () => askCounter(o));
+      // Der Knopf sitzt rechts im grauen Feld mit dem Teil, eine eigene Karte gibt es nicht (Handy: „Verhandeln“, Computer: „Angebot machen“)
+      const phone = window.matchMedia('(max-width: 700px)').matches;
+      const b = el('button', 'btn primary', phone ? 'Verhandeln' : 'Angebot machen'); b.type = 'button';
+      b.onclick = () => askCounter(o);
+      $('threadItemAct').append(b);
+      box.hidden = true;
+      return;
     } else if (o.listing === 'sold') {
       box.append(el('p', 'muted small offer-note', 'Dieses Teil ist verkauft.'));
       if (o.status === 'accepted') {
