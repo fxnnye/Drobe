@@ -102,3 +102,4 @@ Apple verlangt mindestens 3 (bis 10) für 6,9 Zoll (1320 × 2868 px). Die andere
 2. **Testkonto** für die App-Prüfung anlegen.
 3. **Entwickler-Account** (erst wenn alles passt), dann App in App Store Connect anlegen und diese Felder einfügen.
 4. **Push** einrichten (README im selben Ordner).
+
