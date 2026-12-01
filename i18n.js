@@ -218,7 +218,7 @@ Object.assign(I18N.en, {
     'Preis in € (optional)': 'Price in € (optional)', 'z. B. Gekauft bei …, Pflegehinweis': 'e.g. bought at …, care note',
     'Für den Feed brauchst du eine Internetverbindung.': 'You need an internet connection for the feed.',
     'Sobald jemand ein Outfit öffentlich stellt, erscheint es hier.': 'As soon as someone makes an outfit public, it shows up here.', 'dein Profil': 'your profile', 'das Hinzufügen': 'adding items',
-    'diese Funktion': 'this feature', '„Gemerkt“': '“Saved”', 'Neu hochgeladen': 'Newly uploaded', 'Alle Ergebnisse': 'All results', 'Zuletzt gesucht': 'Recent searches', 'Mitglied': 'Member',
+    'diese Funktion': 'this feature', '„Gemerkt“': '“Saved”', 'Neu hochgeladen': 'Newly uploaded', 'In dieser Marke suchen': 'Search within this brand', 'Teil suchen': 'Search item', 'Alle Ergebnisse': 'All results', 'Zuletzt gesucht': 'Recent searches', 'Mitglied': 'Member',
     'Eintrag entfernen': 'Remove entry', 'Gib mindestens 2 Zeichen ein.': 'Enter at least 2 characters.', 'Die Suche ist gerade nicht verfügbar.': 'Search is not available right now.',
     'Für die Suche brauchst du eine Internetverbindung.': 'You need an internet connection to search.',
     'Gib mindestens 2 Zeichen eines Benutzernamens ein.': 'Enter at least 2 characters of a username.', 'Die Mitgliedersuche ist gerade nicht verfügbar.': 'Member search is not available right now.',

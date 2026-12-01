@@ -1565,6 +1565,11 @@ a.set-row { color: inherit; text-decoration: none; }
   #view-search.so-photo-on #soFilters, #view-search.so-photo-on #memberResults, #view-search.so-photo-on #photoClose { display: none; }
 }
 
+/* Markenseite: die Marke im Teil ist unterstrichen und antippbar (Fläche größer als das Wort), darunter Name und Filter */
+.brand-link { position: relative; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.brand-link::after { content: ''; position: absolute; inset: -12px -8px; }
+.brand-title { margin: 0 0 var(--s-3); overflow-wrap: anywhere; }
+
 /* Sprachwahl oben, nur im Browser (settings.js blendet sie ein): Weltkugel mit Kürzel, die Auswahlliste liegt unsichtbar darüber */
 .web-lang { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: var(--h-ctrl); margin-left: auto; padding: 0 14px; border-radius: var(--r-ctrl); background: var(--gray); font-size: 14px; font-weight: 600; cursor: pointer; }
 .web-lang[hidden] { display: none; }

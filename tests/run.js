@@ -881,6 +881,60 @@ test('Suche am Handy: Suchfenster mit Reitern, Ergebnisse ohne Reiter, zurück u
   }
 });
 
+test('Marke antippen: eigene Seite nur mit dieser Marke, weiter filterbar, Zurück führt zum Teil', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
+  const history = w.localStorage.getItem('jawnz-search-history');
+  const row = (id, brand, vis) => ({ username: 'mara', id, path: 'p' + id, name: 'Teil ' + id, category: 'Oberteile', brand, size: 'M', vis, price: vis === 'sale' ? 40 : null });
+  const found = [row('a', 'Stüssy', 'public'), row('b', 'stussy', 'sale'), row('c', 'Stüssy Sport', 'public')];
+  const calls = [];
+  const chain = () => new Proxy(function () {}, { get: (t, k) => (k === 'then' ? (res) => res({ data: null, error: null }) : chain()), apply: () => chain() });
+  const sb = {
+    rpc: async (n, args) => {
+      if (n === 'public_profile') return { data: { username: 'mara', items: [found[0]], outfits: [], showcase: [], followers: 0 }, error: null };
+      if (n === 'search_public_items') { calls.push(args); return { data: found.filter((r) => r.brand.toLowerCase().includes(args.p_brand)), error: null }; }
+      return { data: null, error: null };
+    },
+    from: () => chain(), storage: { from: () => ({ createSignedUrls: async (ps) => ({ data: ps.map((path) => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })) }) }) },
+  };
+  const q = (s) => [...d.querySelectorAll('#publicView ' + s)];
+  const cards = () => q('.brand-results .feed-card').length;
+  const set = (label, value) => { const n = d.querySelector('.brand-filters [aria-label="' + label + '"]'); n.value = value; n.dispatchEvent(new w.Event('input', { bubbles: true })); };
+  try {
+    C.client = () => sb; C.user = () => null;
+    w.localStorage.setItem('jawnz-search-history', '[]');
+    w.location.hash = '#/i/mara/a';
+    ok(await until(() => q('.brand-link').length === 1), 'Marke im Teil ist nicht antippbar');
+    q('.brand-link')[0].click();
+    ok(await until(() => cards() === 2), 'Treffer der Marke fehlen: ' + cards());
+    eq([w.location.hash, q('.brand-title')[0].textContent], ['#/m/St%C3%BCssy', 'Stüssy']); // beide Schreibweisen, nicht „Stüssy Sport“
+    set('Angebot', 'sale');
+    ok(await until(() => cards() === 1), 'Angebot filtert nicht');
+    set('Angebot', ''); set('Farbe', 'Schwarz'); set('Größe', 'M');
+    ok(await until(() => calls.some((a) => a.p_color === 'Schwarz' && a.p_size === 'M')), 'Farbe und Größe fehlen in der Abfrage');
+    ok(await until(() => cards() === 2));
+    q('.brand-results .img')[0].click();
+    ok(await until(() => q('.item-page').length === 1), 'Teil öffnet sich nicht');
+    q('.pub-back')[0].click();
+    ok(await until(() => cards() === 2), 'Zurück führt nicht zur Marke');
+    eq([...d.querySelectorAll('.brand-filters select, .brand-filters input')].map((n) => n.value), ['', '', 'Schwarz', 'M']);
+    q('.pub-back')[0].click();
+    ok(await until(() => w.location.hash === '#/i/mara/a' && q('.item-page').length === 1), 'Zurück führt nicht zum Teil');
+    // Vorschlag in der Suche: öffnet dieselbe Seite ohne alte Filter und steht im Verlauf
+    w.location.hash = '';
+    ok(await until(() => d.getElementById('publicView').hidden));
+    const box = d.createElement('div');
+    W('renderSuggestions')([found[0]], 'stüs', box);
+    [...box.querySelectorAll('.so-suggest')].find((b) => b.textContent.includes('Marke')).click();
+    ok(await until(() => !d.getElementById('publicView').hidden && q('.brand-title').length === 1 && cards() === 2), 'Vorschlag öffnet die Marke nicht');
+    eq([...d.querySelectorAll('.brand-filters select, .brand-filters input')].map((n) => n.value), ['', '', '', '']);
+    eq(JSON.parse(w.localStorage.getItem('jawnz-search-history')), [{ q: 'Stüssy', mode: 'brand' }]);
+  } finally {
+    w.location.hash = ''; await new Promise((r) => setTimeout(r, 500));
+    C.client = client; C.user = user; W('showView')(view);
+    if (history === null) w.localStorage.removeItem('jawnz-search-history'); else w.localStorage.setItem('jawnz-search-history', history);
+  }
+});
+
 test('Sprachwahl oben: im Browser sichtbar, in der App nicht', () => {
   const w = frame.contentWindow, d = w.document, sel = d.getElementById('webLangSelect');
   const fake = (o) => ({ navigator: {}, matchMedia: () => ({ matches: false }), ...o });

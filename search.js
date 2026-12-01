@@ -4,10 +4,8 @@ let searchTimer = null;
 const HISTORY_KEY = 'jawnz-search-history', HISTORY_MAX = 10;
 const readHistory = () => { try { const h = JSON.parse(localStorage.getItem(HISTORY_KEY)); return Array.isArray(h) ? h.filter((x) => x && typeof x.q === 'string') : []; } catch { return []; } };
 const writeHistory = (h) => { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(h.slice(0, HISTORY_MAX))); } catch {} };
-function rememberSearch() {
-  const q = $('soInput').value.trim();
+function rememberSearch(q = $('soInput').value.trim(), mode = state.searchMode) {
   if (q.length < 2) return;
-  const mode = state.searchMode;
   writeHistory([{ q, mode }, ...readHistory().filter((x) => !(x.q.toLowerCase() === q.toLowerCase() && x.mode === mode))]);
 }
 /* Am Handy drei Stufen wie bei Vinted: Start (neueste Teile), Suchfenster (Reiter Artikel/Mitglieder, Verlauf,
@@ -43,10 +41,11 @@ function renderHistory() {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'so-history-item';
     const m = document.createElement('span');
-    m.className = 'muted small'; m.textContent = x.mode === 'members' ? 'Mitglied' : 'Artikel';
+    m.className = 'muted small'; m.textContent = x.mode === 'members' ? 'Mitglied' : x.mode === 'brand' ? 'Marke' : 'Artikel';
     b.append(document.createTextNode(x.q + ' '));
     if (!phone) b.append(m);
     b.onclick = () => {
+      if (x.mode === 'brand') return showBrand(x.q);
       $('soInput').value = x.q;
       if (phone) { state.searchMode = x.mode === 'members' ? 'members' : 'items'; showSearchResults(); }
       else setSearchMode(x.mode === 'members' ? 'members' : 'items', true);
@@ -110,7 +109,13 @@ function resetSearch() {
   setStage('home');
   paintMode();
 }
-// Vorschläge beim Tippen: passende Marken und Artikelnamen; ein Tipp zeigt alle Teile, bei denen Marke oder Beschreibung passt
+// Marke angetippt: ihre eigene Seite (profile.js), im Verlauf als Marke gemerkt
+function showBrand(name) {
+  rememberSearch(name, 'brand');
+  $('soInput').blur();
+  Profile.openBrand(name);
+}
+// Vorschläge beim Tippen: passende Marken und Artikelnamen; eine Marke öffnet ihre Seite, alles andere zeigt die Teile, bei denen Marke oder Beschreibung passt
 function renderSuggestions(list, t, box) {
   const variants = expandQuery(t).map((v) => v.split(' ').filter(Boolean));
   const hit = (s) => variants.some((words) => words.every((w) => String(s || '').toLowerCase().includes(w)));
@@ -121,7 +126,7 @@ function renderSuggestions(list, t, box) {
   }
   const rows = [
     { text: t, label: 'Alle Ergebnisse', strong: true },
-    ...[...brands.values()].slice(0, 4).map((b) => ({ text: b.text, label: 'Marke · ' + b.n + (b.n === 1 ? ' Teil' : ' Teile') })),
+    ...[...brands.values()].slice(0, 4).map((b) => ({ text: b.text, brand: true, label: 'Marke · ' + b.n + (b.n === 1 ? ' Teil' : ' Teile') })),
     ...[...names.values()].slice(0, 6).map((n) => ({ text: n.text, label: 'Artikel' })),
   ];
   box.replaceChildren();
@@ -135,7 +140,7 @@ function renderSuggestions(list, t, box) {
     l.className = 'muted small';
     l.textContent = r.label;
     b.append(s, l);
-    b.onclick = () => { $('soInput').value = r.text; showSearchResults(); };
+    b.onclick = () => { if (r.brand) return showBrand(r.text); $('soInput').value = r.text; showSearchResults(); };
     box.append(b);
   }
 }

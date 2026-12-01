@@ -6,6 +6,8 @@ const Profile = (() => {
   const parseHash = () => { const m = /^#\/u\/([a-z0-9._-]{3,20})$/i.exec(location.hash); return m ? m[1].toLowerCase() : null; };
   const parseItemHash = () => { const m = /^#\/i\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2] } : null; };
   const parseOutfitHash = () => { const m = /^#\/o\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2] } : null; };
+  const parseBrandHash = () => { const m = /^#\/m\/([^/]{1,200})$/.exec(location.hash); try { return m ? decodeURIComponent(m[1]).trim().slice(0, 40) || null : null; } catch (e) { return null; } };
+  const brandLink = (name) => '#/m/' + encodeURIComponent(name);
   const outfitLink = (name, id) => '#/o/' + name + '/' + id;
   const itemLink = (name, id) => '#/i/' + name + '/' + id;
   const profileLink = (name) => location.origin + location.pathname + '#/u/' + name;
@@ -555,6 +557,12 @@ const Profile = (() => {
     info.append(pickBadge);
     const sub = subLine('p', 'item-sub muted', [[it.brand, true], [it.size, true], [it.cond]]);
     if (sub) info.append(sub);
+    if (sub && it.brand) { // Marke antippen: alle Teile dieser Marke
+      const b = el('button', 'brand-link', it.brand);
+      b.type = 'button';
+      b.onclick = () => openBrand(it.brand);
+      sub.firstChild.replaceChildren(b);
+    }
     if (it.vis === 'sale' && it.price != null) info.append(el('p', 'item-price', money(it.price)));
     let goBtn = null;
     buyBar = null;
@@ -1434,9 +1442,9 @@ const Profile = (() => {
   /* ---------- Navigation ---------- */
   let routeKey = '';
   async function route() {
-    const name = parseHash(), itm = parseItemHash(), otf = parseOutfitHash();
+    const name = parseHash(), itm = parseItemHash(), otf = parseOutfitHash(), brand = parseBrandHash();
     const was = viewing, prevKey = routeKey;
-    viewing = !!name || !!itm || !!otf;
+    viewing = !!name || !!itm || !!otf || !!brand;
     routeKey = location.hash;
     const shrink = was && !viewing ? shrinkOut($('publicView'), prevKey) : null; // Rückbewegung vorbereiten, solange die Seite noch da ist
     body.classList.toggle('viewing-profile', viewing);
@@ -1447,6 +1455,7 @@ const Profile = (() => {
     if (name) await render(name);
     else if (itm) await renderItem(itm.name, itm.id);
     else if (otf) await renderOutfit(otf.name, otf.id);
+    else if (brand) await renderBrand(brand);
   }
   function leave() {
     const q = new URLSearchParams(location.search);
@@ -1539,6 +1548,78 @@ const Profile = (() => {
     box.append(grid);
   }
 
+  /* ---------- Markenseite (#/m/<marke>): alle öffentlichen Teile genau dieser Marke, weiter filterbar ---------- */
+  let brandView = null; // Filter und Stelle der gezeigten Marke, damit „Zurück“ von einem Teil alles wieder so vorfindet
+  // Marke antippen beginnt immer ohne alte Filter
+  function openBrand(name) {
+    brandView = null;
+    noShrink = true; // vorwärts, also keine Rückbewegung der offenen Seite
+    location.hash = brandLink(name);
+  }
+  const sameBrandKey = (s) => brandKey(s || '') || String(s || '').trim().toLowerCase();
+  // Die Datenbank vergleicht Buchstaben genau: auch die bekannte Schreibweise und die ohne Sonderzeichen abfragen (Stüssy/Stussy, Levi's/Levis)
+  function brandSpellings(name) {
+    const known = KNOWN_BRANDS.find((b) => sameBrandKey(b) === sameBrandKey(name));
+    const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f'’.]/g, '');
+    return [...new Set([name, plain(name), known, known && plain(known)].filter(Boolean).map((s) => s.toLowerCase()))];
+  }
+  // Die Datenbank findet auch Marken, die den Namen nur enthalten („Carhartt WIP“ bei „Carhartt“): die fallen hier weg
+  async function brandItems(name, f) {
+    const q = f.q.trim().length >= 2 ? f.q.trim() : '';
+    const lists = await Promise.all(brandSpellings(name).map((brand) => fetchRelated(q, { color: f.color, size: f.size.trim(), brand })));
+    const key = sameBrandKey(name), seen = new Set();
+    return lists.flat().filter((r) => {
+      const id = r.username + '/' + r.id;
+      if (seen.has(id) || sameBrandKey(r.brand) !== key || (f.kind && r.vis !== f.kind)) return false;
+      seen.add(id);
+      return true;
+    });
+  }
+  async function renderBrand(name) {
+    const box = $('publicView');
+    box.replaceChildren();
+    const back = el('button', 'btn pub-back back-btn', 'Zurück');
+    back.type = 'button';
+    back.onclick = () => { if (history.length > 1) history.back(); else leave(); };
+    const memo = brandView && brandView.name === name ? brandView : (brandView = { name, q: '', kind: '', color: '', size: '', y: 0 });
+    const field = (node, key, label) => {
+      node.value = memo[key];
+      node.setAttribute('aria-label', label);
+      node.addEventListener('input', () => { memo[key] = node.value; clearTimeout(timer); timer = setTimeout(load, 300); });
+      return node;
+    };
+    const input = (placeholder, max) => Object.assign(el('input'), { type: 'text', placeholder, maxLength: max, autocomplete: 'off' });
+    const select = (options) => { const s = el('select'); for (const [value, text] of options) s.append(new Option(text, value)); return s; };
+    const bar = el('div', 'so-filters brand-filters');
+    bar.append(
+      field(input('Teil suchen', 60), 'q', 'In dieser Marke suchen'),
+      field(select([['', 'Alle Angebote'], ['public', 'Öffentlich'], ['sale', 'Kaufen']]), 'kind', 'Angebot'),
+      field(select([['', 'Farbe'], ...COLORS.map((c) => [c, c])]), 'color', 'Farbe'),
+      field(input('Größe', 20), 'size', 'Größe'),
+    );
+    const results = el('div', 'brand-results');
+    results.addEventListener('click', (e) => { if (e.target.closest('.card')) memo.y = window.scrollY; }, true);
+    box.append(back, raw(el('h2', 'brand-title', name)), bar, results);
+    let token = 0, timer = null;
+    async function load() {
+      const my = ++token, stale = () => my !== token || !results.isConnected;
+      if (stale()) return;
+      const fail = (text) => { results.replaceChildren(); message(results, text, { retry: load }); };
+      if (!Cloud.client() || !navigator.onLine) return fail('Für die Suche brauchst du eine Internetverbindung.');
+      const grid = el('div', 'grid');
+      results.replaceChildren(grid);
+      skeletons(grid, 4);
+      try {
+        const list = await brandItems(name, memo);
+        if (stale()) return;
+        await showItems(list, results, stale);
+        if (!stale() && memo.y) { window.scrollTo(0, memo.y); memo.y = 0; }
+      } catch (e) { console.error(e); if (!stale()) fail('Die Suche ist gerade nicht verfügbar.'); }
+    }
+    window.scrollTo(0, 0);
+    await load();
+  }
+
   /* ---------- Feed ---------- */
   // kind: items, outfits, following (Teile von Profilen, denen ich folge) oder saved (gemerkte Teile, ohne Nachladen)
   async function feed(kind, before, color) {
@@ -1616,5 +1697,5 @@ const Profile = (() => {
     for (const rec of list) grid.append(feedCard(rec, urls, rec.outfit ? 'outfits' : shape));
   }
 
-  return { paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
+  return { paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
 })();
