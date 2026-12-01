@@ -734,7 +734,7 @@ const withOffer = async (offer, fn) => {
     C.client = () => sb;
     C.user = () => ({ id: 'me', name: 'ich' });
     await W('Profile').openUserChat('mara');
-    ok(await until(() => !card.hidden && card.textContent.length > 0), 'Angebotskarte fehlt');
+    ok(await until(() => (!card.hidden && card.textContent.length > 0) || d.getElementById('threadItemAct').children.length), 'Angebotskarte fehlt');
     await fn({ d, w, calls, state, card, buttons, press });
   } finally {
     d.getElementById('counterDialog').close();
@@ -806,6 +806,25 @@ test('Verkäufer macht ein Angebot, auch ohne Angebot des Käufers und ohne Verk
   ok(await until(() => calls.some(([n, a]) => n === 'send_counter_offer' && a.p_amount === 250)), 'Angebot kam nicht an');
   ok(await until(() => card.textContent.includes('Gegenangebot') && card.textContent.includes('250')), 'Angebot fehlt in der Karte');
 }));
+
+test('Computer: „Angebot machen“ sitzt rechts im grauen Feld mit dem Teil', async () => {
+  const width = frame.style.width;
+  frame.style.width = '1100px';
+  await new Promise((r) => setTimeout(r, 300));
+  try {
+    await withOffer({ none: true, seller: true, id: undefined, amount: undefined, price: null, listing: undefined, status: undefined }, async ({ d, card }) => {
+      const act = d.getElementById('threadItemAct'), item = d.getElementById('threadItemBox');
+      ok(await until(() => act.querySelector('button')), 'Knopf fehlt im grauen Feld');
+      eq(act.textContent, 'Angebot machen');
+      eq(card.hidden, true, 'eigene Karte sollte am Computer fehlen');
+      const a = act.getBoundingClientRect(), b = item.getBoundingClientRect();
+      ok(a.top >= b.top && a.bottom <= b.bottom, 'Knopf liegt nicht auf der Höhe des Felds');
+      ok(a.right <= b.right && a.right > b.right - 40, 'Knopf sitzt nicht rechts im Feld');
+      act.querySelector('button').click();
+      ok(d.getElementById('counterDialog').open, 'Fenster fehlt');
+    });
+  } finally { frame.style.width = width; }
+});
 
 /* ---------- Live: die echte Datenbank ohne Anmeldung ---------- */
 group('Live (ohne Anmeldung)');

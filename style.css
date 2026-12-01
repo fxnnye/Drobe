@@ -893,6 +893,11 @@ textarea::placeholder { color: #a8a8a8; opacity: 1; }
 .thread-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; margin: 0 0 16px; border: 0; border-radius: var(--r-card); background: var(--gray); font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .thread-item:disabled { cursor: default; }
 .thread-item[hidden] { display: none; }
+.thread-itemwrap { position: relative; margin: 0 0 16px; } /* Knopf „Angebot machen“ liegt rechts im grauen Feld */
+.thread-itemwrap[hidden] { display: none; }
+.thread-itemwrap .thread-item { margin: 0; }
+.thread-item-act { position: absolute; top: 0; bottom: 0; right: 12px; display: flex; align-items: center; }
+.thread-item-act:empty { display: none; }
 .thread-item-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .thread-item-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-thumb.sm { width: 48px; height: 48px; flex: none; border-radius: 10px; background: var(--bg); }

@@ -1060,6 +1060,7 @@ const Profile = (() => {
   function renderOffer(o) {
     const box = $('threadOffer');
     box.replaceChildren();
+    $('threadItemAct').replaceChildren();
     box.hidden = !o;
     if (!o) return;
     const price = o.none ? '' : Number(o.amount).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
@@ -1079,6 +1080,14 @@ const Profile = (() => {
     // can_offer kommt vom Server (Migration 0067): der Verkäufer kann einen Preis nennen, solange das Teil frei ist
     const canCounter = !!(o.seller && o.can_offer);
     if (o.none) {
+      if (window.matchMedia('(min-width: 701px)').matches) {
+        // Computer: der Knopf sitzt rechts im grauen Feld mit dem Teil, eine eigene Karte gibt es nicht
+        const b = el('button', 'btn primary', 'Angebot machen'); b.type = 'button';
+        b.onclick = () => askCounter(o);
+        $('threadItemAct').append(b);
+        box.hidden = true;
+        return;
+      }
       box.append(el('p', 'muted small offer-note', 'Du kannst dem Käufer einen Preis vorschlagen.'));
       act('Angebot machen', 'btn primary', () => askCounter(o));
     } else if (o.listing === 'sold') {
@@ -1234,7 +1243,8 @@ const Profile = (() => {
     $('threadWho').hidden = isTeam; $('threadThumb').hidden = isTeam;
     $('threadItemBox').hidden = isDirect;
     $('threadItemBox').classList.toggle('in-head', isTeam);
-    if (isTeam) headBox.append($('threadItemBox')); else headBox.after($('threadItemBox'));
+    $('threadItemWrap').hidden = isTeam || isDirect;
+    if (isTeam) headBox.append($('threadItemBox')); else $('threadItemWrap').prepend($('threadItemBox'));
     $('threadWho').replaceChildren(m.kind === 'team' ? el('span', 'avatar md', 'J') : avatarFor(m.other, 'md'), el('span', null, m.kind === 'team' ? 'JAWNZ' : m.other));
     // Das Teil, um das es geht: kleines Bild, Name und Art der Anfrage
     $('threadItem').textContent = isDirect ? '' : m.kind === 'team' ? 'JAWNZ' : (m.record_name || (m.kind === 'interest' ? 'Teil' : 'Wunsch'));
