@@ -239,8 +239,9 @@ for (const id of ['fColor', 'fSize', 'fBrand']) {
   $(id).addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 300); });
 }
 
-// Fotosuche beenden (wird unten gesetzt)
+// Fotosuche beenden und mit einem Foto starten (wird unten gesetzt)
 let closePhotoSearch = () => {};
+let searchByPhoto = () => {};
 // Fotosuche: ein Foto wählen, dann zeigt die Suche ähnliche (am besten gleiche) öffentliche Teile anderer.
 // Neben dem Gesamteindruck (Bild-Vektor) zählen erkannte Marke (Logo, Aufdruck) und Farbe: passende Teile rücken nach vorn.
 {
@@ -278,11 +279,14 @@ let closePhotoSearch = () => {};
       tags.append(b);
     }
   }
-  $('soPhotoInput').addEventListener('change', async (e) => {
+  $('soPhotoInput').addEventListener('change', (e) => {
     const f = e.target.files[0];
     e.target.value = '';
-    if (!f) return;
+    if (f) searchByPhoto(f);
+  });
+  searchByPhoto = async (f) => {
     if (!Cloud.user()) { toast('Dafür musst du angemeldet sein'); return; }
+    if (!$('publicView').hidden) { Profile.leave(); showView('search'); } // Foto von der Markenseite aus
     if (phoneSearch()) { resetSearch(); setStage('results'); $('view-search').classList.add('so-photo-on'); window.scrollTo(0, 0); }
     else close();
     const my = ++token;
@@ -304,5 +308,5 @@ let closePhotoSearch = () => {};
       drawTags(my);
       await render(my);
     } catch (err) { console.error(err); if (my === token) note('Die Fotosuche hat nicht geklappt.'); }
-  });
+  };
 }

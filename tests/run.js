@@ -906,7 +906,9 @@ test('Marke antippen: eigene Seite nur mit dieser Marke, weiter filterbar, Zurü
     ok(await until(() => q('.brand-link').length === 1), 'Marke im Teil ist nicht antippbar');
     q('.brand-link')[0].click();
     ok(await until(() => cards() === 2), 'Treffer der Marke fehlen: ' + cards());
-    eq([w.location.hash, q('.brand-title')[0].textContent], ['#/m/St%C3%BCssy', 'Stüssy']); // beide Schreibweisen, nicht „Stüssy Sport“
+    eq(w.location.hash, '#/m/St%C3%BCssy'); // beide Schreibweisen, nicht „Stüssy Sport“
+    const tab = () => [...d.querySelectorAll('.tab.active')].map((t) => t.dataset.view);
+    eq(tab(), ['search']);
     set('Angebot', 'sale');
     ok(await until(() => cards() === 1), 'Angebot filtert nicht');
     set('Angebot', ''); set('Farbe', 'Schwarz'); set('Größe', 'M');
@@ -916,23 +918,47 @@ test('Marke antippen: eigene Seite nur mit dieser Marke, weiter filterbar, Zurü
     ok(await until(() => q('.item-page').length === 1), 'Teil öffnet sich nicht');
     q('.pub-back')[0].click();
     ok(await until(() => cards() === 2), 'Zurück führt nicht zur Marke');
-    eq([...d.querySelectorAll('.brand-filters select, .brand-filters input')].map((n) => n.value), ['', '', 'Schwarz', 'M']);
+    const values = () => [...d.querySelectorAll('.brand-filters select, .brand-filters input')].map((n) => n.value);
+    eq(values(), ['', 'Schwarz', 'M', 'Stüssy']);
+    // Am Handy wie die Suche: Zurück und Suchfeld oben, Marke vorausgewählt im Filter, mit Vorschlägen wie beim Hochladen
+    const head = q('.brand-head')[0];
+    ok(head && head.querySelector('.so-lens') && head.querySelector('.so-photo input') && !q('.brand-title').length, 'Suchleiste fehlt');
+    eq(head.querySelector('input[type=text]').placeholder, 'Marke oder Teil suchen');
+    ok(w.getComputedStyle(head.querySelector('.so-back')).display !== 'none', 'Zurück fehlt');
+    set('Marke', 'stü');
+    ok(await until(() => cards() === 3), 'halb getippte Marke findet nicht alle passenden: ' + cards());
+    [...q('.brand-filters .brand-opt')].find((b) => b.textContent === 'Stüssy').click();
+    ok(await until(() => cards() === 2 && !q('.brand-filters .brand-opt').length), 'gewählter Vorschlag gilt nicht genau');
     q('.pub-back')[0].click();
     ok(await until(() => w.location.hash === '#/i/mara/a' && q('.item-page').length === 1), 'Zurück führt nicht zum Teil');
+    ok(await until(() => tab()[0] !== 'search' || W('state').view === 'search'), 'unterer Reiter bleibt auf Suche');
     // Vorschlag in der Suche: öffnet dieselbe Seite ohne alte Filter und steht im Verlauf
     w.location.hash = '';
     ok(await until(() => d.getElementById('publicView').hidden));
     const box = d.createElement('div');
     W('renderSuggestions')([found[0]], 'stüs', box);
     [...box.querySelectorAll('.so-suggest')].find((b) => b.textContent.includes('Marke')).click();
-    ok(await until(() => !d.getElementById('publicView').hidden && q('.brand-title').length === 1 && cards() === 2), 'Vorschlag öffnet die Marke nicht');
-    eq([...d.querySelectorAll('.brand-filters select, .brand-filters input')].map((n) => n.value), ['', '', '', '']);
+    ok(await until(() => !d.getElementById('publicView').hidden && q('.brand-head').length === 1 && cards() === 2), 'Vorschlag öffnet die Marke nicht');
+    eq(values(), ['', '', '', 'Stüssy']);
     eq(JSON.parse(w.localStorage.getItem('jawnz-search-history')), [{ q: 'Stüssy', mode: 'brand' }]);
   } finally {
     w.location.hash = ''; await new Promise((r) => setTimeout(r, 500));
     C.client = client; C.user = user; W('showView')(view);
     if (history === null) w.localStorage.removeItem('jawnz-search-history'); else w.localStorage.setItem('jawnz-search-history', history);
   }
+});
+
+test('Suche am Handy: der Marke-Filter schlägt Marken vor wie beim Hochladen', () => {
+  const w = frame.contentWindow, d = w.document, input = d.getElementById('fBrand'), before = input.value;
+  const opts = () => [...d.querySelectorAll('#soFilters .brand-opt')].map((b) => b.textContent);
+  const shownResults = W('state').showResults;
+  try {
+    W('state').showResults = true; // die Filter gibt es nur bei den Ergebnissen
+    input.value = 'supr'; input.dispatchEvent(new w.Event('input', { bubbles: true }));
+    ok(opts().includes('Supreme'), opts().join(', '));
+    [...d.querySelectorAll('#soFilters .brand-opt')].find((b) => b.textContent === 'Supreme').click();
+    eq([input.value, opts()], ['Supreme', []]);
+  } finally { W('state').showResults = shownResults; input.value = before; W('runSearch')(); }
 });
 
 test('Sprachwahl oben: im Browser sichtbar, in der App nicht', () => {

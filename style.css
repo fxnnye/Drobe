@@ -1112,7 +1112,8 @@ input[type=checkbox], input[type=radio] { margin: 0; }
 @media (max-width: 700px) { .not-feed:not(.guest) .top h1 { display: none; } } /* am Computer und für Besucher bleibt das Logo oben */
 /* Am Handy bleibt von der Kopfzeile nur der Streifen für die Statusleiste; die untere Leiste gehört zur Kopfzeile und muss bleiben */
 @media (max-width: 700px) {
-  .not-feed:not(.guest) .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
+  .not-feed:not(.guest) .top, .viewing-brand:not(.guest) .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
+  .viewing-brand:not(.guest) .top h1 { display: none; } /* Markenseite wie die Suche */
 }
 .add-bar { position: relative; display: flex; align-items: center; justify-content: center; min-height: 56px; margin: 0 0 var(--s-4, 16px); }
 .add-bar h2 { margin: 0; font-size: 17px; font-weight: 700; }
@@ -1552,7 +1553,7 @@ a.set-row { color: inherit; text-decoration: none; }
   .so-lens { display: block; flex: none; color: var(--muted); }
   .so-head .so-field input[type=text] { height: 100%; padding: 0 8px 0 10px; border-radius: 0; background: transparent; box-shadow: none; text-overflow: ellipsis; }
   .so-field .so-photo { width: var(--h-ctrl); height: var(--h-ctrl); border-radius: 999px; background: transparent; }
-  #view-search.so-results .so-head .so-back { display: inline-flex; align-items: center; justify-content: flex-start; flex: none; width: 32px; height: var(--h-ctrl); padding: 0 0 0 4px; border: 0; background: none; color: var(--text); cursor: pointer; }
+  #view-search.so-results .so-head .so-back, .brand-head .so-back { display: inline-flex; align-items: center; justify-content: flex-start; flex: none; width: 32px; height: var(--h-ctrl); margin: 0; padding: 0 0 0 4px; border: 0; background: none; color: var(--text); cursor: pointer; }
   #view-search.so-open .so-head .so-close { display: inline-flex; flex: none; padding: 0 16px; border-radius: 999px; }
   #view-search #searchMode { display: none; }
   #view-search.so-open #searchMode { display: flex; flex-wrap: nowrap; order: -1; gap: 0; margin: 0 calc(-1 * var(--pad-page)) var(--s-3); border-bottom: 1px solid var(--gray-hover); }
@@ -1563,6 +1564,7 @@ a.set-row { color: inherit; text-decoration: none; }
   .so-empty b { font-size: 20px; }
   .so-empty p { max-width: 320px; margin: 0; color: var(--muted); line-height: 1.4; }
   #view-search.so-photo-on #soFilters, #view-search.so-photo-on #memberResults, #view-search.so-photo-on #photoClose { display: none; }
+  .so-filters .brand-list { grid-column: 1 / -1; } /* Markenvorschläge über die ganze Breite unter den Filtern */
 }
 
 /* Markenseite: die Marke im Teil ist unterstrichen und antippbar (Fläche größer als das Wort), darunter Name und Filter */

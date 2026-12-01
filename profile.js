@@ -513,6 +513,7 @@ const Profile = (() => {
     else { buyBar.slot.append(buyBar.node); $('buyBar').replaceChildren(); }
   }
   phoneWidth.addEventListener('change', placeBuy);
+  phoneWidth.addEventListener('change', () => { const brand = parseBrandHash(); if (brand) renderBrand(brand); }); // Handy und Computer sind verschieden aufgebaut
   async function renderItem(name, id) {
     const box = $('publicView');
     box.replaceChildren();
@@ -1448,6 +1449,8 @@ const Profile = (() => {
     routeKey = location.hash;
     const shrink = was && !viewing ? shrinkOut($('publicView'), prevKey) : null; // Rückbewegung vorbereiten, solange die Seite noch da ist
     body.classList.toggle('viewing-profile', viewing);
+    body.classList.toggle('viewing-brand', !!brand); // sieht am Handy aus wie die Suche (ohne Logo)
+    if (brand || prevKey.startsWith('#/m/')) document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === (brand ? 'search' : topTab(state.view)))); // unten gehört die Marke zur Suche
     $('publicView').hidden = !viewing;
     $('landing').hidden = viewing || !body.classList.contains('guest');
     if (shrink) shrink();
@@ -1563,44 +1566,75 @@ const Profile = (() => {
     const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f'’.]/g, '');
     return [...new Set([name, plain(name), known, known && plain(known)].filter(Boolean).map((s) => s.toLowerCase()))];
   }
-  // Die Datenbank findet auch Marken, die den Namen nur enthalten („Carhartt WIP“ bei „Carhartt“): die fallen hier weg
-  async function brandItems(name, f) {
-    const q = f.q.trim().length >= 2 ? f.q.trim() : '';
-    const lists = await Promise.all(brandSpellings(name).map((brand) => fetchRelated(q, { color: f.color, size: f.size.trim(), brand })));
-    const key = sameBrandKey(name), seen = new Set();
-    return lists.flat().filter((r) => {
-      const id = r.username + '/' + r.id;
-      if (seen.has(id) || sameBrandKey(r.brand) !== key || (f.kind && r.vis !== f.kind)) return false;
-      seen.add(id);
-      return true;
-    });
+  // Am Handy ist die Marke ein Filterfeld wie in der Suche. Eine gewählte oder bekannte Marke gilt genau (die Datenbank
+  // findet auch Marken, die den Namen nur enthalten, etwa „Carhartt WIP“ bei „Carhartt“), halb Getipptes auch als Wortteil.
+  async function brandItems(f) {
+    const q = f.q.trim().length >= 2 ? f.q.trim() : '', brand = f.brand.trim(), size = f.size.trim();
+    const offer = (list) => list.filter((r) => !f.kind || r.vis === f.kind);
+    if (!brand && !q && !f.color && !size) return offer(await feed('items', null, null)); // alles geleert: wie in der Suche die neuesten Teile
+    const spellings = brand ? brandSpellings(brand) : [null];
+    const lists = await Promise.all(spellings.map((b) => fetchRelated(q, { color: f.color, size, brand: b })));
+    const seen = new Set();
+    let list = lists.flat().filter((r) => { const id = r.username + '/' + r.id; return !seen.has(id) && !!seen.add(id); });
+    if (brand) {
+      const key = sameBrandKey(brand);
+      list = list.filter((r) => (f.exact ? sameBrandKey(r.brand) === key : sameBrandKey(r.brand).includes(key)));
+    }
+    return offer(list);
   }
+  // Am Handy sieht die Seite aus wie die Ergebnisse der Suche: oben Zurück und Suchfeld, darunter die Filter mit der Marke.
+  // Am Computer: Name der Marke, darunter Textfeld und Filter.
   async function renderBrand(name) {
-    const box = $('publicView');
+    const box = $('publicView'), phone = phoneSearch();
     box.replaceChildren();
-    const back = el('button', 'btn pub-back back-btn', 'Zurück');
+    const memo = brandView && brandView.name === name ? brandView : (brandView = { name, brand: name, exact: true, q: '', kind: '', color: '', size: '', y: 0 });
+    const back = el('button', (phone ? 'so-back' : 'btn') + ' pub-back back-btn', phone ? '' : 'Zurück');
     back.type = 'button';
+    back.setAttribute('aria-label', 'Zurück');
     back.onclick = () => { if (history.length > 1) history.back(); else leave(); };
-    const memo = brandView && brandView.name === name ? brandView : (brandView = { name, q: '', kind: '', color: '', size: '', y: 0 });
+    let token = 0, timer = null;
+    const later = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
     const field = (node, key, label) => {
       node.value = memo[key];
       node.setAttribute('aria-label', label);
-      node.addEventListener('input', () => { memo[key] = node.value; clearTimeout(timer); timer = setTimeout(load, 300); });
+      node.addEventListener('input', () => { memo[key] = node.value; later(); });
       return node;
     };
     const input = (placeholder, max) => Object.assign(el('input'), { type: 'text', placeholder, maxLength: max, autocomplete: 'off' });
     const select = (options) => { const s = el('select'); for (const [value, text] of options) s.append(new Option(text, value)); return s; };
-    const bar = el('div', 'so-filters brand-filters');
-    bar.append(
-      field(input('Teil suchen', 60), 'q', 'In dieser Marke suchen'),
+    const search = field(input(phone ? 'Marke oder Teil suchen' : 'Teil suchen', 60), 'q', 'In dieser Marke suchen');
+    const filters = [
       field(select([['', 'Alle Angebote'], ['public', 'Öffentlich'], ['sale', 'Kaufen']]), 'kind', 'Angebot'),
       field(select([['', 'Farbe'], ...COLORS.map((c) => [c, c])]), 'color', 'Farbe'),
       field(input('Größe', 20), 'size', 'Größe'),
-    );
+    ];
+    const bar = el('div', 'so-filters brand-filters');
     const results = el('div', 'brand-results');
     results.addEventListener('click', (e) => { if (e.target.closest('.card')) memo.y = window.scrollY; }, true);
-    box.append(back, raw(el('h2', 'brand-title', name)), bar, results);
-    let token = 0, timer = null;
+    if (phone) {
+      const head = el('div', 'so-head brand-head'), wrap = el('div', 'so-field');
+      for (const [k, v] of [['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false'], ['enterkeyhint', 'search']]) search.setAttribute(k, v);
+      search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); search.blur(); } });
+      // Lupe und Foto-Knopf wie im Suchfeld der Suche; ein Foto führt zur Fotosuche
+      const camera = document.querySelector('#view-search .so-photo').cloneNode(true), file = camera.querySelector('input');
+      file.removeAttribute('id');
+      file.addEventListener('change', () => { const f = file.files[0]; file.value = ''; if (f) searchByPhoto(f); });
+      wrap.append(document.querySelector('#view-search .so-lens').cloneNode(true), search, camera);
+      head.append(back, wrap);
+      const brand = input('Marke', 40);
+      brand.value = memo.brand;
+      brand.setAttribute('aria-label', 'Marke');
+      const known = (v) => KNOWN_BRANDS.some((b) => sameBrandKey(b) === sameBrandKey(v));
+      brand.addEventListener('input', () => { memo.brand = brand.value; memo.exact = known(brand.value); later(); });
+      brand.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); brand.blur(); } });
+      brand.addEventListener('brandtake', () => { memo.brand = brand.value; memo.exact = true; brand.blur(); clearTimeout(timer); load(); });
+      bar.append(...filters, brand);
+      brandSuggest(brand); // dieselben Vorschläge wie beim Hochladen
+      box.append(head, bar, results);
+    } else {
+      bar.append(search, ...filters);
+      box.append(back, raw(el('h2', 'brand-title', name)), bar, results);
+    }
     async function load() {
       const my = ++token, stale = () => my !== token || !results.isConnected;
       if (stale()) return;
@@ -1610,7 +1644,7 @@ const Profile = (() => {
       results.replaceChildren(grid);
       skeletons(grid, 4);
       try {
-        const list = await brandItems(name, memo);
+        const list = await brandItems(memo);
         if (stale()) return;
         await showItems(list, results, stale);
         if (!stale() && memo.y) { window.scrollTo(0, memo.y); memo.y = 0; }
@@ -1697,5 +1731,5 @@ const Profile = (() => {
     for (const rec of list) grid.append(feedCard(rec, urls, rec.outfit ? 'outfits' : shape));
   }
 
-  return { paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
+  return { paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
 })();

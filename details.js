@@ -207,7 +207,8 @@ function brandInName(name, own = []) {
   return best ? best.b : null;
 }
 // Hängt die Vorschlagsliste unter ein Markenfeld. Die Liste enthält immer auch „so lassen“ mit der eigenen Schreibweise.
-function brandSuggest(input) {
+// Ein angetippter Vorschlag meldet sich als „brandtake“; `when` schränkt ein, wann es Vorschläge gibt.
+function brandSuggest(input, when) {
   if (!input) return;
   const list = document.createElement('div');
   list.className = 'brand-list';
@@ -216,7 +217,7 @@ function brandSuggest(input) {
   let accepted = null; // Schreibweise, die der Nutzer bestätigt hat: dazu erscheint keine Liste mehr
   const used = () => [...(typeof items !== 'undefined' ? items : [])].map((r) => r.brand).filter(Boolean);
   const hide = () => { list.hidden = true; list.replaceChildren(); };
-  const take = (value) => { input.value = value; accepted = value; hide(); };
+  const take = (value) => { input.value = value; accepted = value; hide(); input.dispatchEvent(new Event('brandtake')); };
   const row = (label, value, cls) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'brand-opt' + (cls ? ' ' + cls : ''); b.textContent = label;
@@ -226,7 +227,7 @@ function brandSuggest(input) {
   const show = () => {
     const q = input.value.trim();
     hide();
-    if (!q || q === accepted) return;
+    if (!q || q === accepted || (when && !when())) return;
     const found = brandMatches(q, used());
     if (found.includes(q)) return; // genau so geschrieben wie ein bekannter Name
     found.forEach((b) => row(b, b));
