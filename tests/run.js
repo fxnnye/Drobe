@@ -1485,11 +1485,19 @@ async function withComments(server, user, fn) {
 }
 const ich = { id: 'me', name: 'ich' };
 const actions = (li) => [...li.querySelectorAll('.com-action')].map((b) => b.textContent);
+// Öffnet das Drei-Punkte-Fenster eines Kommentars und gibt die sichtbaren Knöpfe zurück
+function menu(d, li) {
+  li.querySelector('.com-more').click();
+  const dlg = d.getElementById('commentMenu');
+  ok(dlg.open, 'Fenster mit den Aktionen fehlt');
+  return [...dlg.querySelectorAll('.btn')].filter((b) => !b.hidden).map((b) => b.textContent);
+}
+const closed = async (d, id) => ok(await until(() => !d.getElementById(id).open), id + ' bleibt offen');
 test('Zeit unter einem Kommentar: gerade eben, Minuten, Stunden, Datum', () => {
   const t = W('commentTime'), now = new Date(2026, 11, 1, 12, 0).getTime();
   eq([t(now - 20000, now), t(now - 5 * 60000, now), t(now - 3 * 3600000, now), t(new Date(2026, 10, 2, 9, 0).getTime(), now)], ['gerade eben', '5 Min.', '3 Std.', '02.11.']);
 });
-test('Kommentare: die neuesten drei, „Alle ansehen“, passende Knöpfe, Text nie als HTML', async () => {
+test('Kommentare: die neuesten drei, „Alle ansehen“, drei Punkte mit passenden Aktionen, Text nie als HTML', async () => {
   const server = commentServer([
     { user: 'a', body: 'eins' }, { user: 'b', body: 'zwei' }, { user: 'c', body: '<img src=x onerror="window.__xss=1">' },
     { user: 'ich', body: 'meins', mine: true, can_delete: true }, { user: 'd', body: 'fünf', can_delete: true },
@@ -1505,9 +1513,13 @@ test('Kommentare: die neuesten drei, „Alle ansehen“, passende Knöpfe, Text 
     eq(rows.map((li) => li.querySelector('.com-user').textContent), ['a', 'b', 'c', 'ich', 'd']);
     eq(rows[2].querySelector('.com-text span').textContent, '<img src=x onerror="window.__xss=1">');
     eq([rows[2].querySelectorAll('.com-text img').length, w.__xss], [0, undefined]);
-    eq(actions(rows[0]), ['Antworten', 'Melden']);
-    eq(actions(rows[3]), ['Löschen']);
-    eq(actions(rows[4]), ['Antworten', 'Löschen', 'Melden']);
+    eq([actions(rows[0]), actions(rows[3])], [['Antworten'], []]);
+    eq(box.querySelectorAll('.com-more').length, 5);
+    for (const [i, want] of [[0, ['Teilen', 'Melden', 'Abbrechen']], [3, ['Teilen', 'Löschen', 'Abbrechen']], [4, ['Teilen', 'Melden', 'Löschen', 'Abbrechen']]]) {
+      eq(menu(d, rows[i]), want, 'Kommentar ' + i);
+      d.getElementById('cmCancel').click();
+      await closed(d, 'commentMenu');
+    }
   });
 });
 test('Kommentar schreiben: leer geht nicht, Enter sendet, Antworten setzt den Namen davor', async () => {
@@ -1533,12 +1545,14 @@ test('Kommentar schreiben: leer geht nicht, Enter sendet, Antworten setzt den Na
 test('Kommentar löschen fragt vorher nach', async () => {
   const server = commentServer([{ user: 'ich', body: 'weg damit', mine: true, can_delete: true }]);
   await withComments(server, ich, async (box, d) => {
-    ok(await until(() => box.querySelector('.com-del')), 'Löschen fehlt');
-    box.querySelector('.com-del').click();
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    const remove = async () => { menu(d, box.querySelector('.com')); d.getElementById('cmDelete').click(); await closed(d, 'commentMenu'); };
+    await remove();
     ok(d.getElementById('confirmDialog').open, 'keine Rückfrage');
     d.getElementById('confirmNo').click();
     ok(!server.calls.some(([n]) => n === 'delete_item_comment'), 'trotz Nein gelöscht');
-    box.querySelector('.com-del').click();
+    await new Promise((r) => setTimeout(r, 50)); // das Schließen der Rückfrage meldet sich erst danach
+    await remove();
     d.getElementById('confirmYes').click();
     ok(await until(() => box.querySelectorAll('.com').length === 0), 'Kommentar noch da');
     eq(box.querySelector('.com-empty').hidden, false);
@@ -1547,8 +1561,9 @@ test('Kommentar löschen fragt vorher nach', async () => {
 test('Kommentar melden: geht an report_comment und verschwindet für mich', async () => {
   const server = commentServer([{ user: 'mara', body: 'blöd' }]);
   await withComments(server, ich, async (box, d) => {
-    ok(await until(() => box.querySelector('.com-report')), 'Melden fehlt');
-    box.querySelector('.com-report').click();
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    menu(d, box.querySelector('.com'));
+    d.getElementById('cmReport').click();
     ok(d.getElementById('reportDialog').open, 'Meldefenster fehlt');
     d.getElementById('repReason').value = 'belaestigung';
     d.getElementById('repSend').click();
@@ -1557,11 +1572,65 @@ test('Kommentar melden: geht an report_comment und verschwindet für mich', asyn
     ok(!server.calls.some(([n]) => n === 'report_user'), 'als Person gemeldet');
   });
 });
+test('Kommentar teilen: Link führt genau zu diesem Kommentar, ohne Teilen-Fenster wird kopiert', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Hallo' }]);
+  await withComments(server, ich, async (box, d, w) => {
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    const shared = [], copied = [];
+    const share = async () => { menu(d, box.querySelector('.com')); d.getElementById('cmShare').click(); await closed(d, 'commentMenu'); };
+    Object.defineProperty(w.navigator, 'share', { configurable: true, value: async (x) => { shared.push(x); } });
+    Object.defineProperty(w.navigator, 'clipboard', { configurable: true, value: { writeText: async (x) => { copied.push(x); } } });
+    try {
+      await share();
+      const url = w.location.origin + w.location.pathname + '#/i/mara/a/k/c0';
+      eq([shared, copied], [[{ url }], []]);
+      Object.defineProperty(w.navigator, 'share', { configurable: true, value: undefined });
+      await share();
+      ok(await until(() => copied.length === 1), 'nicht kopiert');
+      eq([copied[0], d.getElementById('toast').textContent], [url, 'Link kopiert']);
+    } finally { delete w.navigator.share; delete w.navigator.clipboard; }
+  });
+});
+test('Geteilte Links zeigen in der iPhone-App auf jawnz.de', () => {
+  const base = W('shareBase');
+  eq([base({ protocol: 'capacitor:', origin: 'capacitor://localhost', pathname: '/' }, true), base({ protocol: 'https:', origin: 'https://localhost', pathname: '/' }, true),
+    base({ protocol: 'https:', origin: 'https://jawnz.de', pathname: '/' }, false)], ['https://jawnz.de/', 'https://jawnz.de/', 'https://jawnz.de/']);
+});
+test('Privates Teil: Kommentar lässt sich löschen, aber nicht teilen', async () => {
+  const server = commentServer([{ user: 'mara', body: 'alt', can_delete: true }], { open: false });
+  await withComments(server, ich, async (box, d) => {
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    eq(menu(d, box.querySelector('.com')), ['Melden', 'Löschen', 'Abbrechen']);
+    d.getElementById('cmCancel').click();
+    await closed(d, 'commentMenu');
+  });
+});
+test('Link auf einen Kommentar: alle aufgeklappt, der gemeinte hervorgehoben', async () => {
+  const server = commentServer([1, 2, 3, 4, 5].map((n) => ({ user: 'u' + n + 'x', body: 'Nummer ' + n })));
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user;
+  try {
+    C.client = () => server.sb;
+    C.user = () => ich;
+    w.location.hash = '#/i/mara/a/k/c1';
+    ok(await until(() => d.querySelector('#publicView .com-focus')), 'Kommentar nicht hervorgehoben');
+    eq([d.querySelectorAll('#publicView .com').length, d.querySelector('#publicView .com-focus .com-text span').textContent], [5, 'Nummer 2']);
+    w.location.hash = '#/i/mara/a/k/gibt-es-nicht';
+    ok(await until(() => d.getElementById('toast').textContent === 'Diesen Kommentar gibt es nicht mehr.'), 'kein Hinweis');
+    eq(d.querySelectorAll('#publicView .com-focus').length, 0);
+  } finally {
+    w.location.hash = '';
+    C.client = client; C.user = user;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+});
 test('Ohne Anmeldung lesen, aber nicht schreiben', async () => {
   const server = commentServer([{ user: 'mara', body: 'Hallo' }]);
-  await withComments(server, null, async (box) => {
+  await withComments(server, null, async (box, d) => {
     ok(await until(() => !box.hidden), 'Bereich bleibt verborgen');
-    eq([box.querySelector('.com-form').hidden, box.querySelector('.com-login').hidden, !!box.querySelector('.com-report')], [true, false, false]);
+    eq([box.querySelector('.com-form').hidden, box.querySelector('.com-login').hidden], [true, false]);
+    eq(menu(d, box.querySelector('.com')), ['Teilen', 'Abbrechen']);
+    d.getElementById('cmCancel').click();
+    await closed(d, 'commentMenu');
   });
 });
 test('Kommentare bleiben weg: privates Teil ohne Kommentare oder Migration fehlt', async () => {
@@ -1580,7 +1649,8 @@ test('Teil-Seite zeigt die Kommentare unter dem Teil', async () => {
     C.client = () => server.sb;
     C.user = () => ich;
     w.location.hash = '#/i/mara/a';
-    ok(await until(() => d.querySelector('#publicView .item-info .comments:not([hidden]) .com')), 'Kommentare fehlen auf der Teil-Seite');
+    // erst warten, bis diese Seite lädt (sonst zählt noch die vorige)
+    ok(await until(() => server.calls.some(([n]) => n === 'item_comments') && d.querySelector('#publicView .item-info .comments:not([hidden]) .com')), 'Kommentare fehlen auf der Teil-Seite');
     eq(server.calls.find(([n]) => n === 'item_comments')[1], { p_username: 'mara', p_id: 'a' });
   } finally {
     w.location.hash = '';

@@ -4,13 +4,13 @@
 const Profile = (() => {
   const SHOWCASE_MAX = 6;
   const parseHash = () => { const m = /^#\/u\/([a-z0-9._-]{3,20})$/i.exec(location.hash); return m ? m[1].toLowerCase() : null; };
-  const parseItemHash = () => { const m = /^#\/i\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2] } : null; };
+  const parseItemHash = () => { const m = /^#\/i\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})(?:\/k\/([A-Za-z0-9-]{1,40}))?$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2], comment: m[3] } : null; }; // „/k/…“: Link auf einen Kommentar
   const parseOutfitHash = () => { const m = /^#\/o\/([a-z0-9._-]{3,20})\/([A-Za-z0-9_-]{1,40})$/.exec(location.hash); return m ? { name: m[1].toLowerCase(), id: m[2] } : null; };
   const parseBrandHash = () => { const m = /^#\/m\/([^/]{1,200})$/.exec(location.hash); try { return m ? decodeURIComponent(m[1]).trim().slice(0, 40) || null : null; } catch (e) { return null; } };
   const brandLink = (name) => '#/m/' + encodeURIComponent(name);
   const outfitLink = (name, id) => '#/o/' + name + '/' + id;
   const itemLink = (name, id) => '#/i/' + name + '/' + id;
-  const profileLink = (name) => location.origin + location.pathname + '#/u/' + name;
+  const profileLink = (name) => shareBase() + '#/u/' + name;
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -525,7 +525,7 @@ const Profile = (() => {
   }
   phoneWidth.addEventListener('change', placeBuy);
   phoneWidth.addEventListener('change', () => { const brand = parseBrandHash(); if (brand) renderBrand(brand); }); // Handy und Computer sind verschieden aufgebaut
-  async function renderItem(name, id) {
+  async function renderItem(name, id, comment) {
     const box = $('publicView');
     box.replaceChildren();
     const same = () => { const h = parseItemHash(); return h && h.name === name && h.id === id; };
@@ -535,7 +535,7 @@ const Profile = (() => {
     box.append(back);
     message(box, 'Lade …', { loading: true });
     const sb = Cloud.client();
-    if (!sb || !navigator.onLine) return message(box, 'Zum Ansehen brauchst du eine Internetverbindung.', { retry: () => renderItem(name, id) });
+    if (!sb || !navigator.onLine) return message(box, 'Zum Ansehen brauchst du eine Internetverbindung.', { retry: () => renderItem(name, id, comment) });
     let data, urls = {};
     try {
       const res = await sb.rpc('public_profile', { p_username: name });
@@ -545,7 +545,7 @@ const Profile = (() => {
       if (data) urls = await signedUrls(sb, data.items.map((r) => r.path));
     } catch (e) {
       console.error(e);
-      if (same()) message(box, 'Das Teil konnte nicht geladen werden.', { retry: () => renderItem(name, id) });
+      if (same()) message(box, 'Das Teil konnte nicht geladen werden.', { retry: () => renderItem(name, id, comment) });
       return;
     }
     if (!same()) return;
@@ -645,7 +645,7 @@ const Profile = (() => {
       rp.onclick = me ? () => askReport(data.username, it) : askLogin;
       info.append(rp);
     }
-    info.append(commentsBox(data.username, id)); // ganz unten, nach „Melden“ (das gehört zum Teil)
+    info.append(commentsBox(data.username, id, comment)); // ganz unten, nach „Melden“ (das gehört zum Teil)
     page.append(photo, info);
     box.append(page);
     extraUrls(sb, it.path).then((more) => { if (more.length && same() && photo.isConnected) photoGallery(photo, more, it.name); });
@@ -1471,7 +1471,7 @@ const Profile = (() => {
     if (shrink) shrink();
     if (viewing) growIn($('publicView'), true, location.hash);
     if (name) await render(name);
-    else if (itm) await renderItem(itm.name, itm.id);
+    else if (itm) await renderItem(itm.name, itm.id, itm.comment);
     else if (otf) await renderOutfit(otf.name, otf.id);
     else if (brand) await renderBrand(brand);
   }

@@ -353,7 +353,7 @@ document.querySelectorAll('dialog').forEach((d) => {
 
   // 4) Fenster von unten (nur Handy): Griff oben, nach unten wegziehbar, Fenster ohne Aktion haben oben rechts ein ✕
   ['oldItemDialog', 'ordersDialog', 'peopleDialog', 'reviewsDialog', 'reviewDialog', 'reportDialog', 'interestDialog', 'backupDialog',
-    'itemDialog', 'profileDialog', 'settingsDialog', 'colorsDialog', 'legalDialog', 'resetDialog', 'welcomeDialog'].forEach((id) => {
+    'itemDialog', 'profileDialog', 'settingsDialog', 'colorsDialog', 'legalDialog', 'resetDialog', 'welcomeDialog', 'commentMenu'].forEach((id) => {
     const d = $(id);
     if (!d) return;
     d.classList.add('bsheet');

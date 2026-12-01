@@ -9,7 +9,29 @@ function commentTime(t, now = Date.now()) {
   const d = new Date(t);
   return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: '2-digit' }) });
 }
-function commentsBox(owner, id) {
+// Adresse zum Weiterschicken: in der iPhone-App läuft die Seite unter einer internen Adresse, dort zählt jawnz.de
+function shareBase(loc = location, app = !!window.Capacitor) {
+  return !app && /^https?:$/.test(loc.protocol) ? loc.origin + loc.pathname : 'https://jawnz.de/';
+}
+async function shareLink(url) {
+  if (navigator.share) {
+    try { await navigator.share({ url }); return; } catch (e) { if (e.name === 'AbortError') return; /* sonst kopieren */ }
+  }
+  try { await navigator.clipboard.writeText(url); toast('Link kopiert'); }
+  catch (e) { askConfirm(url, 'OK', true); } // Kopieren gesperrt: Link zum Abschreiben zeigen
+}
+// Fenster hinter den drei Punkten: nur die Knöpfe, für die es eine Aktion gibt
+function openCommentMenu(actions) {
+  const d = $('commentMenu');
+  for (const [btn, fn] of [['cmShare', actions.share], ['cmReport', actions.report], ['cmDelete', actions.remove]]) {
+    $(btn).hidden = !fn;
+    $(btn).onclick = fn ? () => { d.close(); fn(); } : null;
+  }
+  $('cmCancel').onclick = () => d.close();
+  d.showModal();
+}
+// focus: Nummer eines Kommentars aus einem geteilten Link, er wird gezeigt und hervorgehoben
+function commentsBox(owner, id, focus) {
   const make = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -47,6 +69,7 @@ function commentsBox(owner, id) {
 
   function row(c) {
     const li = make('li', 'com');
+    li.dataset.id = c.id;
     const face = button('com-face', null, () => open(c.user));
     face.setAttribute('aria-label', c.user); face.setAttribute('data-no-i18n', '');
     face.append(Profile.avatarFor(c.user));
@@ -64,9 +87,15 @@ function commentsBox(owner, id) {
         input.focus();
       }));
     }
-    if (c.can_delete) meta.append(button('com-action com-del', 'Löschen', () => remove(c)));
-    if (me && !c.mine) {
-      meta.append(button('com-action com-report', 'Melden', () => Profile.reportComment(c.user, { id: c.id, body: c.body, done: () => { hidden.add(c.id); paint(); } })));
+    const actions = {
+      share: data.open ? () => shareLink(shareBase() + '#/i/' + owner + '/' + id + '/k/' + c.id) : null,
+      report: me && !c.mine ? () => Profile.reportComment(c.user, { id: c.id, body: c.body, done: () => { hidden.add(c.id); paint(); } }) : null,
+      remove: c.can_delete ? () => remove(c) : null,
+    };
+    if (actions.share || actions.report || actions.remove) {
+      const dots = button('com-more', '•••', () => openCommentMenu(actions));
+      dots.setAttribute('aria-label', 'Mehr');
+      meta.append(dots);
     }
     main.append(text, meta);
     li.append(face, main);
@@ -90,6 +119,15 @@ function commentsBox(owner, id) {
     if (!r.data || !Array.isArray(r.data.list)) { box.hidden = true; return; }
     data = r.data;
     paint();
+    if (focus) { showFocus(focus); focus = null; }
+  }
+  function showFocus(cid) {
+    if (!data.list.some((c) => c.id === cid)) return toast('Diesen Kommentar gibt es nicht mehr.');
+    all = true;
+    paint();
+    const li = [...list.children].find((x) => x.dataset.id === cid);
+    li.classList.add('com-focus');
+    setTimeout(() => li.scrollIntoView({ block: 'center' }), 400); // erst wenn die Seite steht
   }
   async function remove(c) {
     if (!(await askConfirm('Kommentar löschen?'))) return;

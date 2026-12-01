@@ -989,6 +989,15 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
   </form>
 </dialog>
 
+<dialog id="commentMenu" class="bsheet" aria-label="Kommentar">
+  <form method="dialog" onsubmit="return false">
+    <button class="btn full" type="button" id="cmShare">Teilen</button>
+    <button class="btn full" type="button" id="cmReport">Melden</button>
+    <button class="btn full danger" type="button" id="cmDelete">Löschen</button>
+    <button class="btn full" type="button" id="cmCancel">Abbrechen</button>
+  </form>
+</dialog>
+
 <div id="toast" class="toast" role="status"></div>
 <script src="errors.js"></script>
 <script src="i18n.js"></script>
