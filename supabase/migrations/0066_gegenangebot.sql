@@ -7,6 +7,7 @@
 --   thread_offer       : liefert zusätzlich „by_seller“ und den Verkaufspreis
 --   send_interest      : ein neues Angebot des Käufers beantwortet ein offenes Gegenangebot
 --   push / Bot         : Gegenangebote erscheinen als JAWNZ-Bot-Nachricht und als Mitteilung (Art „Angebote“)
+--                        Nachrichten zu Teilen, die nicht im Verkauf sind, heißen in der Mitteilung nicht mehr „Neue Kaufanfrage“
 
 alter table public.offer add column if not exists by_seller boolean not null default false;
 
@@ -176,7 +177,11 @@ begin
       if new.kind = 'request' then return null; end if;
       k := 'team'; ttl := 'JAWNZ'; bd := b;
     elsif new.kind = 'request' then
-      k := 'requests'; ttl := 'Neue Kaufanfrage'; bd := '@' || sname || ' interessiert sich für „' || iname || '“.';
+      if exists (select 1 from public.listing where user_id = t.to_user and item_id = t.item_id and status = 'active') then
+        k := 'requests'; ttl := 'Neue Kaufanfrage'; bd := '@' || sname || ' interessiert sich für „' || iname || '“.';
+      else -- Teil nicht im Verkauf: das ist nur eine Nachricht dazu
+        k := 'messages'; ttl := '@' || sname; bd := 'Zu „' || iname || '“' || case when b <> '' then ': ' || b else '' end;
+      end if;
     elsif new.kind = 'system' and b like 'Gegenangebot: %' then
       k := 'offers'; ttl := 'Neues Gegenangebot'; bd := '@' || sname || ' bietet dir „' || iname || '“ für ' || rtrim(substr(b, 15), '.') || ' an.';
     elsif new.kind = 'system' and b like 'Gegenangebot angenommen%' then
