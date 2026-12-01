@@ -1274,11 +1274,13 @@ test('Eigenes Profil: Beschreibung ist im Profilkopf sichtbar', async () => {
     try { await t.fn(); row.classList.add('pass'); row.textContent = t.name; pass++; }
     catch (e) { row.classList.add('fail'); row.textContent = t.name; const w = document.createElement('span'); w.className = 'why'; w.textContent = e.message; row.append(w); fail++; }
     out.append(row);
-    results.push({ section: t.section, name: t.name, ok: row.classList.contains('pass') });
+    results.push({ section: t.section, name: t.name, ok: row.classList.contains('pass'), why: row.querySelector('.why')?.textContent || '' });
   }
   const sum = document.getElementById('sum');
   sum.className = 'sum ' + (fail ? 'bad' : 'ok');
   sum.textContent = fail ? fail + ' von ' + (pass + fail) + ' Tests fehlgeschlagen' : 'Alle ' + pass + ' Tests bestanden';
   document.title = (fail ? 'FAIL ' : 'PASS ') + pass + '/' + (pass + fail);
   window.__results = { pass, fail, results };
+  // Für die Prüfung vor dem Commit (.githooks/pre-commit): Ergebnis an deren kleinen Server melden
+  if (new URLSearchParams(location.search).has('report')) fetch('/__result', { method: 'POST', body: JSON.stringify({ pass, fail, failed: results.filter((r) => !r.ok) }) });
 })();

@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Prüfung vor jedem Commit: Nur was hier durchgeht, kann veröffentlicht werden.
+
+Geprüft wird genau der vorgemerkte Stand (git add), nicht der Arbeitsordner:
+1. sw.js ist 1500 Byte groß und hat dieselbe Versionsnummer wie errors.js
+2. geänderte App-Dateien haben eine höhere Versionsnummer als origin/main
+3. keine Zugangsschlüssel und keine Reste von Merge-Konflikten
+4. alle Tests laufen in Chrome (ohne Fenster) grün
+
+Einrichten, einmal je Rechner:  git config core.hooksPath .githooks
+"""
+import functools
+import http.server
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+CHROME = os.environ.get('CHROME') or '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+TIMEOUT = 240  # Sekunden für den ganzen Testlauf
+
+
+def git(*args):
+    return subprocess.run(['git', *args], capture_output=True, text=True, errors='replace').stdout
+
+
+def build_of(text):
+    m = re.search(r'const BUILD = (\d+);', text)
+    return int(m.group(1)) if m else None
+
+
+def quick_checks():
+    problems = []
+    sw = subprocess.run(['git', 'show', ':sw.js'], capture_output=True).stdout
+    if len(sw) != 1500:
+        problems.append(f'sw.js ist {len(sw)} Byte groß, muss 1500 sein.')
+    cache = re.search(rb"drobe-v(\d+)'", sw)
+    build = build_of(git('show', ':errors.js'))
+    if not cache or build is None or int(cache.group(1)) != build:
+        problems.append('Versionsnummer in sw.js (drobe-vNNN) und errors.js (BUILD) ist nicht gleich.')
+
+    # Neue Version nötig, sobald sich gegenüber der veröffentlichten Fassung an der App etwas ändert
+    published = build_of(git('show', 'origin/main:errors.js'))
+    changed = git('diff', '--cached', '--name-only', 'origin/main').split()
+    app = [f for f in changed
+           if re.search(r'\.(js|css|html|webmanifest)$', f) and not f.startswith(('tests/', 'ios-app/', 'supabase/', '.githooks/'))]
+    if published is not None and build is not None and app and build <= published:
+        problems.append(f'App geändert ({", ".join(app[:4])}), aber BUILD {build} ist nicht höher als veröffentlicht ({published}).')
+
+    added = [line[1:] for line in git('diff', '--cached', '-U0', '--no-color').split('\n')
+             if line.startswith('+') and not line.startswith('+++')]
+    secret = re.compile(r'ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|sb_secret_[A-Za-z0-9_]{10,}|'
+                        r'sk_live_[A-Za-z0-9]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
+    if any(secret.search(line) for line in added):
+        problems.append('Im Commit steckt etwas, das wie ein Zugangsschlüssel aussieht.')
+    if any(re.match(r'(<{7}|>{7}) ', line) for line in added):
+        problems.append('Im Commit stehen noch Zeichen eines Merge-Konflikts.')
+    return problems
+
+
+def run_tests():
+    if not os.path.exists(CHROME):
+        return [f'Chrome nicht gefunden ({CHROME}). Pfad mit der Umgebungsvariable CHROME angeben.']
+    work = tempfile.mkdtemp(prefix='jawnz-precommit-')
+    done, result = threading.Event(), {}
+    chrome = None
+    try:
+        site = os.path.join(work, 'site') + os.sep
+        subprocess.run(['git', 'checkout-index', '-a', '--prefix=' + site], check=True)
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                if self.path != '/__result':
+                    return self.send_error(404)
+                result.update(json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0))))
+                self.send_response(204)
+                self.end_headers()
+                done.set()
+
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=site))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f'http://localhost:{server.server_address[1]}/tests/index.html?report=1'
+        chrome = subprocess.Popen(
+            [CHROME, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+             '--window-size=1200,900', '--user-data-dir=' + os.path.join(work, 'profil'), url],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        finished = done.wait(TIMEOUT)
+        server.shutdown()
+        if not finished:
+            return [f'Die Tests sind nach {TIMEOUT} Sekunden nicht fertig geworden.']
+        if result.get('fail') or not result.get('pass'):
+            return [f'{result.get("fail")} Tests fehlgeschlagen:'] + [f'  {f["name"]}: {f["why"]}' for f in result.get('failed', [])[:10]]
+        print(f'Tests: {result["pass"]} bestanden.')
+        return []
+    finally:
+        if chrome:
+            chrome.kill()
+            chrome.wait()
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def main():
+    os.chdir(git('rev-parse', '--show-toplevel').strip())
+    print('Prüfung vor dem Commit …', flush=True)
+    problems = quick_checks()
+    if not problems:  # die Tests dauern, deshalb erst nach den schnellen Prüfungen
+        problems = run_tests()
+    if problems:
+        print('\nCommit abgebrochen:\n' + '\n'.join('- ' + p if not p.startswith('  ') else p for p in problems), file=sys.stderr)
+        sys.exit(1)
+    print('Alles in Ordnung.')
+
+
+if __name__ == '__main__':
+    main()
