@@ -645,6 +645,7 @@ const Profile = (() => {
       rp.onclick = me ? () => askReport(data.username, it) : askLogin;
       info.append(rp);
     }
+    info.append(commentsBox(data.username, id)); // ganz unten, nach „Melden“ (das gehört zum Teil)
     page.append(photo, info);
     box.append(page);
     extraUrls(sb, it.path).then((more) => { if (more.length && same() && photo.isConnected) photoGallery(photo, more, it.name); });
@@ -885,9 +886,9 @@ const Profile = (() => {
     } catch (e) { console.error(e); }
   }
   let repCtx = null;
-  function askReport(user, rec) {
-    repCtx = { user, id: rec ? rec.id : null };
-    $('repWhat').textContent = user + (rec ? ' · ' + (rec.name || '') : '');
+  function askReport(user, rec, comment) {
+    repCtx = { user, id: rec ? rec.id : null, comment };
+    $('repWhat').textContent = user + (rec ? ' · ' + (rec.name || '') : '') + (comment ? ' · „' + comment.body + '“' : '');
     $('repReason').value = 'betrug';
     $('repNote').value = '';
     $('repError').textContent = '';
@@ -898,11 +899,13 @@ const Profile = (() => {
     if (!c || !sb) return;
     $('repSend').disabled = true;
     try {
-      const { error } = await sb.rpc('report_user', {
-        p_username: c.user, p_reason: $('repReason').value, p_record_id: c.id, p_note: $('repNote').value.trim() || null,
-      });
+      const reason = $('repReason').value, note = $('repNote').value.trim() || null;
+      const { error } = c.comment
+        ? await sb.rpc('report_comment', { p_comment: c.comment.id, p_reason: reason, p_note: note })
+        : await sb.rpc('report_user', { p_username: c.user, p_reason: reason, p_record_id: c.id, p_note: note });
       if (error) throw error;
       $('reportDialog').close();
+      c.comment?.done();
       toast('Danke, wir schauen es uns an');
     } catch (e) {
       console.error(e);
@@ -1743,5 +1746,5 @@ const Profile = (() => {
     for (const rec of list) grid.append(feedCard(rec, urls, rec.outfit ? 'outfits' : shape));
   }
 
-  return { paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
+  return { avatarFor, reportComment: (user, comment) => askReport(user, null, comment), paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
 })();

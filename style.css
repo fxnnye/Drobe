@@ -1786,3 +1786,28 @@ body:not(.guest) .web-lang { display: none; }
 .gal-prev { left: 12px; }
 .gal-next { right: 12px; }
 @media (hover: none) { .gal-arrow { display: none; } }
+
+/* ---------- Kommentare unter einem Teil ---------- */
+.comments { margin: var(--s-4) 0; padding-top: var(--s-4); border-top: 1px solid var(--gray-hover); display: grid; gap: var(--s-3); }
+.item-facts + .comments { border-top: 0; padding-top: 0; } /* die letzte Zeile hat schon eine Linie */
+.comments h3 { margin: 0; font-size: 15px; }
+.com-count { font-weight: 400; }
+.com-all { justify-self: start; }
+.com-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
+.com { display: flex; gap: var(--s-2); align-items: flex-start; }
+.com-face { flex: none; padding: 0; border: 0; background: none; cursor: pointer; }
+.com-face .avatar { width: 32px; height: 32px; font-size: 14px; }
+.com-main { min-width: 0; }
+.com-text { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.com-user { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.com-meta { display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: center; font-size: 12px; }
+.com-action { min-height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.com-empty { margin: 0; }
+.com-form { display: flex; gap: var(--s-2); align-items: center; }
+.com-form input { flex: 1; min-width: 0; margin: 0; }
+.com-form .btn { flex: none; }
+.comments [hidden], .comments[hidden], .com-list:empty { display: none; }
+@media (max-width: 700px) {
+  /* Beim Schreiben macht die Kaufleiste Platz */
+  body.kb-open:has(#publicView:not([hidden]) .item-page[data-buy]) .buy-bar { display: none; }
+}

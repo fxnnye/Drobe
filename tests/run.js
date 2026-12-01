@@ -727,6 +727,7 @@ for (const [fn, args] of [
   ['update_my_profile', { p_bio: 'x', p_city: 'y' }], ['toggle_follow', { p_username: 'fxnnye' }], ['toggle_save', { p_username: 'fxnnye', p_item: 'x' }],
   ['open_direct_chat', { p_username: 'fxnnye' }],
   ['send_interest', { p_to: 'fxnnye', p_kind: 'interest', p_record_id: 'x' }], ['report_user', { p_username: 'fxnnye', p_reason: 'spam' }],
+  ['add_item_comment', { p_username: 'fxnnye', p_id: 'x', p_body: 'x' }], ['delete_item_comment', { p_comment: '00000000-0000-0000-0000-000000000000' }], ['report_comment', { p_comment: '00000000-0000-0000-0000-000000000000', p_reason: 'spam' }],
   ['set_block', { p_username: 'fxnnye', p_block: true }], ['send_reply', { p_interest: '00000000-0000-0000-0000-000000000000', p_body: 'x' }],
   ['thread_offer', { p_thread: '00000000-0000-0000-0000-000000000000' }], ['mark_sold', { p_item: 'x' }], ['release_listing', { p_item: 'x' }], ['answer_offer', { p_offer: '00000000-0000-0000-0000-000000000000', p_action: 'accept' }], ['item_vis', { p_id: 'x' }], ['item_price', { p_id: 'x' }], ['apply_row', { p_user: '00000000-0000-0000-0000-000000000000', p_kind: 'items', p_id: 'x', d: {}, p_updated: '2026-01-01T00:00:00Z' }],
   ['sync_pull', {}], ['sync_push', { p_kind: 'items', p_id: 'x', p_data: {} }], ['similar_public_items', { p_emb: '[]' }], ['find_public_items', { p_brand: 'a', p_query: 'b' }],
@@ -734,7 +735,7 @@ for (const [fn, args] of [
 
 test('Tabellen sind direkt nicht lesbar', async () => {
   const { url, key } = await api();
-  for (const t of ['records', 'items', 'outfits', 'profiles', 'interests', 'replies', 'thread', 'message', 'offer', 'offer_item', 'flex_week', 'flex_entry', 'reports', 'follows', 'saves', 'blocks', 'admins', 'client_errors']) {
+  for (const t of ['item_comment', 'records', 'items', 'outfits', 'profiles', 'interests', 'replies', 'thread', 'message', 'offer', 'offer_item', 'flex_week', 'flex_entry', 'reports', 'follows', 'saves', 'blocks', 'admins', 'client_errors']) {
     const r = await fetch(url + '/rest/v1/' + t + '?select=*&limit=1', { headers: { apikey: key } });
     const b = await r.json().catch(() => null);
     ok(r.status >= 400 || (Array.isArray(b) && b.length === 0), t + ' liefert Daten ohne Anmeldung');
@@ -1450,6 +1451,153 @@ test('Teil-Seite: mehrere Fotos zum Wischen mit einem Punkt je Foto', () => {
     eq([host.querySelectorAll('.gal-track > .item-photo').length, host.querySelectorAll('.gal-dot').length, host.querySelectorAll('.gal-dot.on').length], [3, 3, 1]);
     eq(host.querySelector('.gal-track > .item-photo') === first, true);
   } finally { host.remove(); }
+});
+
+group('Kommentare');
+// Gespielter Server: merkt sich die Aufrufe und verwaltet die Kommentare wie Migration 0065
+function commentServer(list, opts = {}) {
+  const calls = [], state = { list: list.map((c, i) => ({ id: 'c' + i, at: new Date(Date.now() - (list.length - i) * 60000).toISOString(), mine: false, can_delete: false, ...c })), open: opts.open !== false };
+  const answer = () => ({ data: { open: state.open, total: state.list.length, list: state.list.slice() }, error: null });
+  const sb = {
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (opts.fail && name === 'item_comments') return { data: null, error: { message: 'function does not exist' } };
+      if (name === 'item_comments') return answer();
+      if (name === 'add_item_comment') { state.list.push({ id: 'neu' + calls.length, user: 'ich', body: args.p_body, at: new Date().toISOString(), mine: true, can_delete: true }); return answer(); }
+      if (name === 'delete_item_comment') { state.list = state.list.filter((c) => c.id !== args.p_comment); return { data: { ok: true }, error: null }; }
+      if (name === 'public_profile') return { data: { username: 'mara', items: [{ id: 'a', path: 'pa', name: 'Jacke', brand: 'Gucci', vis: 'public' }], outfits: [], showcase: [], followers: 0 }, error: null };
+      return { data: null, error: null };
+    },
+    storage: { from: () => ({ createSignedUrls: async (paths) => ({ data: paths.map((p) => ({ path: p, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })), error: null }), list: async () => ({ data: [], error: null }) }) },
+  };
+  return { sb, calls, state };
+}
+async function withComments(server, user, fn) {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, current = C.user;
+  const host = d.createElement('div'); d.body.append(host);
+  try {
+    C.client = () => server.sb;
+    C.user = () => user;
+    const box = W('commentsBox')('mara', 'a');
+    host.append(box);
+    await fn(box, d, w);
+  } finally { host.remove(); C.client = client; C.user = current; }
+}
+const ich = { id: 'me', name: 'ich' };
+const actions = (li) => [...li.querySelectorAll('.com-action')].map((b) => b.textContent);
+test('Zeit unter einem Kommentar: gerade eben, Minuten, Stunden, Datum', () => {
+  const t = W('commentTime'), now = new Date(2026, 11, 1, 12, 0).getTime();
+  eq([t(now - 20000, now), t(now - 5 * 60000, now), t(now - 3 * 3600000, now), t(new Date(2026, 10, 2, 9, 0).getTime(), now)], ['gerade eben', '5 Min.', '3 Std.', '02.11.']);
+});
+test('Kommentare: die neuesten drei, „Alle ansehen“, passende Knöpfe, Text nie als HTML', async () => {
+  const server = commentServer([
+    { user: 'a', body: 'eins' }, { user: 'b', body: 'zwei' }, { user: 'c', body: '<img src=x onerror="window.__xss=1">' },
+    { user: 'ich', body: 'meins', mine: true, can_delete: true }, { user: 'd', body: 'fünf', can_delete: true },
+  ]);
+  await withComments(server, ich, async (box, d, w) => {
+    ok(await until(() => !box.hidden), 'Bereich bleibt verborgen');
+    eq(box.querySelectorAll('.com').length, 3);
+    eq(box.querySelector('h3').textContent, 'Kommentare · 5');
+    eq(box.querySelector('.com-all').textContent, 'Alle 5 Kommentare ansehen');
+    box.querySelector('.com-all').click();
+    const rows = [...box.querySelectorAll('.com')];
+    eq([rows.length, box.querySelector('.com-all').hidden], [5, true]);
+    eq(rows.map((li) => li.querySelector('.com-user').textContent), ['a', 'b', 'c', 'ich', 'd']);
+    eq(rows[2].querySelector('.com-text span').textContent, '<img src=x onerror="window.__xss=1">');
+    eq([rows[2].querySelectorAll('.com-text img').length, w.__xss], [0, undefined]);
+    eq(actions(rows[0]), ['Antworten', 'Melden']);
+    eq(actions(rows[3]), ['Löschen']);
+    eq(actions(rows[4]), ['Antworten', 'Löschen', 'Melden']);
+  });
+});
+test('Kommentar schreiben: leer geht nicht, Enter sendet, Antworten setzt den Namen davor', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Hallo' }]);
+  await withComments(server, ich, async (box, d, w) => {
+    ok(await until(() => !box.hidden), 'Bereich bleibt verborgen');
+    const input = box.querySelector('.com-form input'), send = box.querySelector('.com-send');
+    const type = (v) => { input.value = v; input.dispatchEvent(new w.Event('input')); };
+    eq(send.disabled, true);
+    type('   ');
+    eq(send.disabled, true);
+    input.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    ok(!server.calls.some(([n]) => n === 'add_item_comment'), 'leerer Kommentar wurde gesendet');
+    box.querySelector('.com-action').click();
+    eq([input.value, send.disabled], ['@mara ', false]);
+    type('@mara  sehr schön ');
+    input.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    ok(await until(() => box.querySelectorAll('.com').length === 2), 'neuer Kommentar fehlt');
+    eq(server.calls.find(([n]) => n === 'add_item_comment')[1], { p_username: 'mara', p_id: 'a', p_body: '@mara  sehr schön' });
+    eq([input.value, send.disabled, box.querySelector('.com-empty').hidden], ['', true, true]);
+  });
+});
+test('Kommentar löschen fragt vorher nach', async () => {
+  const server = commentServer([{ user: 'ich', body: 'weg damit', mine: true, can_delete: true }]);
+  await withComments(server, ich, async (box, d) => {
+    ok(await until(() => box.querySelector('.com-del')), 'Löschen fehlt');
+    box.querySelector('.com-del').click();
+    ok(d.getElementById('confirmDialog').open, 'keine Rückfrage');
+    d.getElementById('confirmNo').click();
+    ok(!server.calls.some(([n]) => n === 'delete_item_comment'), 'trotz Nein gelöscht');
+    box.querySelector('.com-del').click();
+    d.getElementById('confirmYes').click();
+    ok(await until(() => box.querySelectorAll('.com').length === 0), 'Kommentar noch da');
+    eq(box.querySelector('.com-empty').hidden, false);
+  });
+});
+test('Kommentar melden: geht an report_comment und verschwindet für mich', async () => {
+  const server = commentServer([{ user: 'mara', body: 'blöd' }]);
+  await withComments(server, ich, async (box, d) => {
+    ok(await until(() => box.querySelector('.com-report')), 'Melden fehlt');
+    box.querySelector('.com-report').click();
+    ok(d.getElementById('reportDialog').open, 'Meldefenster fehlt');
+    d.getElementById('repReason').value = 'belaestigung';
+    d.getElementById('repSend').click();
+    ok(await until(() => box.querySelectorAll('.com').length === 0), 'gemeldeter Kommentar noch sichtbar');
+    eq(server.calls.find(([n]) => n === 'report_comment')[1], { p_comment: 'c0', p_reason: 'belaestigung', p_note: null });
+    ok(!server.calls.some(([n]) => n === 'report_user'), 'als Person gemeldet');
+  });
+});
+test('Ohne Anmeldung lesen, aber nicht schreiben', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Hallo' }]);
+  await withComments(server, null, async (box) => {
+    ok(await until(() => !box.hidden), 'Bereich bleibt verborgen');
+    eq([box.querySelector('.com-form').hidden, box.querySelector('.com-login').hidden, !!box.querySelector('.com-report')], [true, false, false]);
+  });
+});
+test('Kommentare bleiben weg: privates Teil ohne Kommentare oder Migration fehlt', async () => {
+  for (const server of [commentServer([], { open: false }), commentServer([{ user: 'a', body: 'x' }], { fail: true })]) {
+    await withComments(server, ich, async (box, d, w) => {
+      ok(await until(() => server.calls.some(([n]) => n === 'item_comments')), 'nicht geladen');
+      await new Promise((r) => setTimeout(r, 50));
+      eq([box.hidden, w.getComputedStyle(box).display], [true, 'none']);
+    });
+  }
+});
+test('Teil-Seite zeigt die Kommentare unter dem Teil', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Meins' }]);
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user;
+  try {
+    C.client = () => server.sb;
+    C.user = () => ich;
+    w.location.hash = '#/i/mara/a';
+    ok(await until(() => d.querySelector('#publicView .item-info .comments:not([hidden]) .com')), 'Kommentare fehlen auf der Teil-Seite');
+    eq(server.calls.find(([n]) => n === 'item_comments')[1], { p_username: 'mara', p_id: 'a' });
+  } finally {
+    w.location.hash = '';
+    C.client = client; C.user = user;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+});
+test('Eigenes Teil: Kommentare stehen auch in meiner Ansicht', async () => {
+  const server = commentServer([{ user: 'mara', body: 'Schön', can_delete: true }]);
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user;
+  try {
+    C.client = () => server.sb;
+    C.user = () => ich;
+    W('buildItemView')({ id: 'a', name: 'Jacke', category: 'Jacken' });
+    ok(await until(() => d.querySelector('#itView .comments .com')), 'Kommentare fehlen');
+    eq(server.calls.find(([n]) => n === 'item_comments')[1], { p_username: 'ich', p_id: 'a' });
+  } finally { d.getElementById('itView').replaceChildren(); C.client = client; C.user = user; }
 });
 
 /* ---------- Lauf ---------- */

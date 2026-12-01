@@ -746,6 +746,7 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
       <label class="set-toggle"><span><b>Bestellungen</b><small>Verkauft, Erhalt bestätigt, Reservierung aufgehoben</small></span><input type="checkbox" data-push="orders"></label>
       <label class="set-toggle"><span><b>Bewertungen</b><small>Wenn dich jemand bewertet</small></span><input type="checkbox" data-push="reviews"></label>
       <label class="set-toggle"><span><b>Neue Follower</b><small>Wenn dir jemand folgt</small></span><input type="checkbox" data-push="follows"></label>
+      <label class="set-toggle"><span><b>Kommentare</b><small>Wenn jemand dein Teil kommentiert oder dir antwortet</small></span><input type="checkbox" data-push="comments"></label>
       <label class="set-toggle"><span><b>Nachrichten vom JAWNZ-Team</b><small>Wichtige Hinweise zu deinem Konto</small></span><input type="checkbox" data-push="team"></label>
       <p class="pw-msg" id="pushMsg" role="status"></p>
     </div>
@@ -791,6 +792,7 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
           <li><b>Konto:</b> E-Mail-Adresse, Benutzername und Passwort. Das Passwort wird nur als Hash gespeichert. Die E-Mail-Adresse dient zur Bestätigung und zum Zurücksetzen des Passworts und ist für andere nicht sichtbar. Der Benutzername ist für andere sichtbar.</li>
           <li><b>Inhalte:</b> Fotos und Angaben zu deinen Teilen und Outfits sowie dein Profiltext (Über mich) und dein Profilbild. Neue Teile und Outfits sind auf „Öffentlich“ voreingestellt; du kannst das beim Anlegen und jederzeit danach auf „Privat“ stellen. Andere sehen Teile und Outfits, die auf „Öffentlich“ oder „Zum Verkauf“ stehen, bei solchen Teilen auch deine Notizen. Profiltext und Profilbild sind für andere immer sichtbar.</li>
           <li><b>Kommunikation:</b> Nachrichten und Fotos in Unterhaltungen sowie Meldungen. Sie sind nur für die Beteiligten und bei Meldungen für die Moderation sichtbar.</li>
+          <li><b>Kommentare:</b> Was du unter Teilen schreibst, mit Datum. Kommentare sind mit deinem Benutzernamen für alle sichtbar, die das Teil sehen können. Du kannst deine Kommentare jederzeit löschen; auch die Person, der das Teil gehört, und die Moderation können sie entfernen.</li>
           <li><b>Fehlerprotokoll:</b> Tritt in der App ein unerwarteter Fehler auf, werden die Fehlermeldung, die Stelle im Programm, die Seite (ohne Benutzernamen) und die App-Version an den Betreiber gesendet. Es werden keine Inhalte deines Schranks oder deiner Nachrichten mitgeschickt. Die Meldungen werden nach 30 Tagen gelöscht.</li>
           <li><b>Käufe und Bewertungen:</b> Kaufanfragen, Angebote mit Betrag und Status, die Bestätigung des Erhalts sowie Bewertungen (Sterne und Text). Bewertungen sind auf dem Profil des Bewerteten öffentlich, mit dem Benutzernamen des Bewertenden. Der Rest ist nur für die beiden Beteiligten und bei Meldungen für die Moderation sichtbar.</li>
           <li><b>Besitzerverlauf:</b> Wechselt ein Teil über Jawnz den Besitzer, werden Benutzername und Datum des bisherigen Besitzers im Verlauf des Teils gespeichert und auf der Seite des Teils öffentlich angezeigt. Auf Wunsch wird dein Name aus dem Verlauf entfernt (E-Mail an die Adresse im Impressum).</li>
@@ -997,6 +999,7 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
 <script src="schatten.js"></script>
 <script src="core.js"></script>
 <script src="details.js"></script>
+<script src="comments.js"></script>
 <script src="imaging.js"></script>
 <script src="feed.js"></script>
 <script src="closet.js"></script>

@@ -127,6 +127,8 @@ function buildItemView(it) {
     ul.append(li);
     box.append(ul); v.append(box);
   }
+  const me = Cloud.user();
+  if (me) v.append(commentsBox(me.name, it.id));
 }
 $('itEditStart').onclick = () => {
   setViewing(false);
