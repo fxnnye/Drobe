@@ -1014,15 +1014,15 @@ test('Nachricht-Button öffnet den Direktchat mit dem Profil', async () => {
   }
 });
 
-test('Nachricht öffnet eine vorhandene Unterhaltung desselben Accounts', async () => {
+test('Nachricht öffnet immer denselben Direktchat, nie eine Kauf-Unterhaltung', async () => {
   const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
-  const existing = { id: 'existing-thread', other: 'mara', kind: 'interest', mine: true, record_id: 'item-1', record_name: 'Jacke' };
-  const calls = [];
+  const buy = { id: 'buy-thread', other: 'mara', kind: 'interest', mine: true, record_id: 'item-1', record_name: 'Jacke' };
+  const opened = [];
   const sb = {
-    rpc: async (name) => {
-      calls.push(name);
-      if (name === 'my_threads') return { data: [existing], error: null };
-      if (name === 'thread_messages') return { data: [], error: null };
+    rpc: async (name, args) => {
+      if (name === 'my_threads') return { data: [buy], error: null };
+      if (name === 'open_direct_chat') return { data: 'direct-thread-id', error: null };
+      if (name === 'thread_messages') { opened.push(args.p_interest); return { data: [], error: null }; }
       if (name === 'thread_offer') return { data: null, error: null };
       return { data: [], error: null };
     },
@@ -1030,10 +1030,15 @@ test('Nachricht öffnet eine vorhandene Unterhaltung desselben Accounts', async 
   try {
     C.client = () => sb;
     C.user = () => ({ id: 'me', name: 'ich' });
-    await W('Profile').openUserChat('mara');
-    ok(d.getElementById('threadWho').textContent.includes('mara'), 'Chatpartner fehlt im Chatkopf');
-    eq(d.getElementById('threadItem').textContent, 'Jacke');
-    ok(!calls.includes('open_direct_chat'), 'Es wurde unnötig ein neuer Direktchat angelegt');
+    for (const time of ['beim ersten Mal', 'später noch einmal']) {
+      await W('Profile').openUserChat('mara');
+      ok(await until(() => opened.includes('direct-thread-id')), 'Direktchat wurde ' + time + ' nicht geladen');
+      ok(d.getElementById('threadWho').textContent.includes('mara'), 'Chatpartner fehlt ' + time);
+      eq(d.getElementById('threadItemBox').hidden, true, 'Direktchat zeigt ' + time + ' ein Teil');
+      eq(d.getElementById('threadItem').textContent, '');
+      W('Profile').leaveThread();
+    }
+    eq([...new Set(opened)], ['direct-thread-id'], 'Es wurde eine andere Unterhaltung geöffnet');
   } finally {
     W('Profile').leaveThread();
     C.client = client;
