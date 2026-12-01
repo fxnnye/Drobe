@@ -1464,6 +1464,8 @@ dialog.sheet .member .avatar { width: 56px; height: 56px; font-size: 22px; }
 @media (max-width: 700px) {
   body.in-thread .thread-form, .ghost .thread-form { bottom: var(--kb, 0px); }
   body.kb-open.in-thread .thread-form { padding-bottom: 8px; }
+  /* Die Unterhaltung endet über der Tastatur, der Kopf bleibt oben stehen */
+  body.kb-open.in-thread #threadPane:not([hidden]) { height: calc(100dvh - 110px - var(--kb, 0px)); min-height: 0; }
 }
 
 /* 8) Kleinigkeiten: Bilder nicht per Langdruck greifbar, Karten nicht markierbar */

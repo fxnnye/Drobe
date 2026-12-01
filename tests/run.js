@@ -681,6 +681,31 @@ test('jede $("id") im Code gibt es in index.html', async () => {
 });
 test('App startet ohne Fehler im Gastmodus', () => { ok(frame.contentWindow.document.body.classList.contains('guest'), 'Gastansicht fehlt'); });
 
+test('Chat am Handy: bei offener Tastatur endet die Unterhaltung darüber, iOS hält die Seite fest', async () => {
+  const d = frame.contentDocument, w = frame.contentWindow, width = frame.style.width, webkit = w.webkit, sent = [];
+  const pane = d.getElementById('threadPane'), input = d.getElementById('threadInput'), section = d.getElementById('view-messages');
+  const before = section.className;
+  try {
+    frame.style.width = '400px';
+    section.classList.add('active'); // nur sichtbar machen, ohne Anmeldung und Laden
+    pane.hidden = false; d.body.classList.add('in-thread');
+    await new Promise((r) => setTimeout(r, 150));
+    const closed = pane.getBoundingClientRect().height;
+    ok(closed > 360, 'Unterhaltung ist nicht sichtbar: ' + closed);
+    d.documentElement.style.setProperty('--kb', '300px'); d.body.classList.add('kb-open');
+    eq(Math.round(closed - pane.getBoundingClientRect().height), 300, 'Unterhaltung wird um die Tastatur kürzer');
+    w.webkit = { messageHandlers: { jawnzPush: { postMessage: (m) => sent.push(m) } } };
+    input.dispatchEvent(new w.Event('focus'));
+    input.dispatchEvent(new w.Event('blur'));
+    eq(sent.map((m) => [m.cmd, m.on]), [['chatInput', true], ['chatInput', false]]);
+  } finally {
+    w.webkit = webkit; frame.style.width = width;
+    d.body.classList.remove('kb-open'); d.documentElement.style.removeProperty('--kb');
+    W('Profile').leaveThread();
+    section.className = before;
+  }
+});
+
 /* ---------- Live: die echte Datenbank ohne Anmeldung ---------- */
 group('Live (ohne Anmeldung)');
 let API = null;

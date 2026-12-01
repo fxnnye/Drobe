@@ -423,6 +423,10 @@ document.querySelectorAll('dialog').forEach((d) => {
     vv.addEventListener('resize', sync);
     vv.addEventListener('scroll', sync);
   }
+  // iOS-App: solange im Chat geschrieben wird, hält iOS die Seite fest (sonst rutscht der Chat nach oben weg)
+  const holdPage = (on) => { try { window.webkit.messageHandlers.jawnzPush.postMessage({ cmd: 'chatInput', on }); } catch (e) { /* nur in der iOS-App */ } };
+  $('threadInput').addEventListener('focus', () => holdPage(true));
+  $('threadInput').addEventListener('blur', () => holdPage(false));
   document.addEventListener('focusin', (e) => {
     const f = e.target;
     if (!f || !/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) || f.closest('.thread-form, .so-head') || !phone()) return;

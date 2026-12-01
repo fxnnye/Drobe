@@ -61,6 +61,8 @@ final class JawnzPush: NSObject, WKScriptMessageHandler, UNUserNotificationCente
     private var attached = false
     private var token: String?
     private var pendingLink: String?
+    private var holdPage = false // Schreibfeld im Chat hat den Fokus
+    private var offsetWatch: NSKeyValueObservation?
     #if DEBUG
     private let env = "sandbox"
     #else
@@ -92,6 +94,10 @@ final class JawnzPush: NSObject, WKScriptMessageHandler, UNUserNotificationCente
         }
         NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
             self?.js("window.JawnzKB && window.JawnzKB(0)")
+        }
+        // Im Chat setzt die Seite die Schreibleiste selbst über die Tastatur. iOS schiebt sonst zusätzlich die ganze Seite hoch.
+        offsetWatch = wv.scrollView.observe(\.contentOffset) { [weak self] scroll, _ in
+            if self?.holdPage == true && scroll.contentOffset != .zero { scroll.contentOffset = .zero }
         }
         attached = true
     }
@@ -126,6 +132,9 @@ final class JawnzPush: NSObject, WKScriptMessageHandler, UNUserNotificationCente
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let cmd = body["cmd"] as? String else { return }
         switch cmd {
+        case "chatInput":
+            holdPage = (body["on"] as? Bool) ?? false
+            bridgeWebView()?.scrollView.contentOffset = .zero
         case "status", "register":
             if let t = token { send("onToken", t, env) }
             reportStatus()
