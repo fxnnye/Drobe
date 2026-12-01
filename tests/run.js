@@ -1275,15 +1275,35 @@ test('Speichern als WebP: kleiner, Durchsichtiges bleibt durchsichtig', async ()
   ok(b.size <= cut.size, 'Freisteller wurde größer');
   eq(await alphaAt(b, 2, 2), 0, 'Ecke nicht durchsichtig');
 });
-test('Ohne WebP (Safari): Fotos als JPEG, Freisteller bleiben PNG mit Durchsichtigkeit', async () => {
+// So verhält sich Safari: Wer WebP verlangt, bekommt PNG
+async function withoutOwnWebp(fn) {
   const w = frame.contentWindow, proto = w.HTMLCanvasElement.prototype, orig = proto.toBlob;
   proto.toBlob = function (cb, type, q) { return orig.call(this, cb, type === 'image/webp' ? 'image/png' : type, q); };
+  try { await fn(w); } finally { proto.toBlob = orig; }
+}
+test('Ohne eigenes WebP (Safari): der mitgelieferte Encoder erzeugt WebP mit richtigen Farben und Durchsichtigkeit', () => withoutOwnWebp(async (w) => {
+  const solid = await noisy(), a = await w.toStore(solid);
+  eq(a.type, 'image/webp'); ok(a.size < solid.size, 'nicht kleiner');
+  const b = await w.encodeSmall(await (async () => {
+    const c = w.document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'); g.fillStyle = 'rgb(200, 40, 90)'; g.fillRect(16, 16, 32, 32); return c;
+  })());
+  eq(b.type, 'image/webp');
+  eq(await alphaAt(b, 2, 2), 0, 'Ecke nicht durchsichtig');
+  const img = await createImageBitmap(b), c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const [r, gr, bl, al] = g.getImageData(32, 32, 1, 1).data;
+  ok(Math.abs(r - 200) < 12 && Math.abs(gr - 40) < 12 && Math.abs(bl - 90) < 12 && al === 255, 'Farbe falsch: ' + [r, gr, bl, al]);
+}));
+test('Lädt der Encoder nicht: Fotos als JPEG, Freisteller bleiben PNG mit Durchsichtigkeit', () => withoutOwnWebp(async (w) => {
+  const load = w.loadWebpEncoder;
+  w.loadWebpEncoder = async () => { throw new Error('offline'); };
   try {
     eq((await w.toStore(await noisy())).type, 'image/jpeg');
     const b = await w.toStore(await cutPhoto());
     eq(b.type, 'image/png'); eq(await alphaAt(b, 2, 2), 0);
-  } finally { proto.toBlob = orig; }
-});
+  } finally { w.loadWebpEncoder = load; }
+}));
 test('Beim Bearbeiten wird verlustfrei gearbeitet, umgewandelt erst am Ende', async () => {
   const w = frame.contentWindow, small = await w.shrink(await noisy());
   eq(small.type, 'image/png');
@@ -1436,7 +1456,8 @@ test('Teil-Seite: mehrere Fotos zum Wischen mit einem Punkt je Foto', () => {
 (async () => {
   await ready;
   let pass = 0, fail = 0, last = null, box = null;
-  for (const t of tests) {
+  const only = new URLSearchParams(location.search).get('nur'); // z. B. ?nur=Fotos: nur diesen Abschnitt
+  for (const t of tests.filter((x) => !only || x.section === only)) {
     if (t.section !== last) { last = t.section; const h = document.createElement('h2'); h.textContent = t.section; out.append(h); }
     const row = document.createElement('div');
     row.className = 't';
