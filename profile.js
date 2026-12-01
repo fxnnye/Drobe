@@ -1199,24 +1199,20 @@ const Profile = (() => {
     threadTimer = setInterval(() => { if (document.hidden || !$('threadPane').offsetParent) return; refreshThread(false); }, 10000);
   }
 
+  // Direktchat wie bei Instagram: einer je Person, ohne Teil. Die Datenbank gibt immer denselben zurück,
+  // Kauf-Unterhaltungen mit derselben Person bleiben davon getrennt.
   async function openUserChat(name) {
     const sb = Cloud.client();
     if (!sb || !Cloud.user()) { loginGate('Nachrichten'); return; }
     if (!navigator.onLine) { toast('Für Nachrichten brauchst du eine Internetverbindung.'); return; }
     try {
-      const { data: threads, error: threadsError } = await sb.rpc('my_threads');
-      if (threadsError) throw threadsError;
-      let conversation = (threads || []).find((item) => item.other === name && item.kind !== 'team');
-      if (!conversation) {
-        const { data: id, error } = await sb.rpc('open_direct_chat', { p_username: name });
-        if (error) throw error;
-        if (!id) throw new Error('Der Chat konnte nicht geöffnet werden.');
-        conversation = { id, other: name, kind: 'direct' };
-      }
+      const { data: id, error } = await sb.rpc('open_direct_chat', { p_username: name });
+      if (error) throw error;
+      if (!id) throw new Error('Der Chat konnte nicht geöffnet werden.');
       history.pushState(null, '', location.pathname + location.search);
       await route();
       showView('messages');
-      openThread(conversation);
+      openThread({ id, other: name, kind: 'direct' });
     } catch (e) {
       console.error(e);
       toast((e && e.message) || 'Der Chat konnte nicht geöffnet werden.');
