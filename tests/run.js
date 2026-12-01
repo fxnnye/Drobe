@@ -941,10 +941,10 @@ test('Fremde Teile sehen überall wie im Feed aus, Kauf-Knöpfe stehen unten fes
   try {
     C.client = () => sb; C.user = () => null;
     w.location.hash = '#/u/mara'; await wait();
-    eq([q('.pub-showcase .feed-card').length, q('.feed-card').length, q('.feed-owner').length, q('#pubFilter .chip').length > 4], [1, 3, 0, true]);
+    eq([q('.pub-showcase').length, q('.feed-card').length, q('.feed-owner').length, q('#pubFilter .chip').length > 4], [0, 2, 0, true]); // kein Showcase, auch wenn der Server noch einen liefert
     ok(!d.getElementById('publicView').textContent.includes('Öffentlich'), '„Öffentlich“ steht noch im fremden Profil');
     q('#pubFilter .chip').find((c) => c.textContent === 'Hosen').click();
-    eq([q('.pub-showcase .feed-card').length, q('.feed-card').length], [1, 2]);
+    eq(q('.feed-card').length, 1);
     w.location.hash = '#/i/mara/b'; await wait();
     const kids = q('.item-info > *'), at = (s) => kids.findIndex((n) => n.matches(s));
     const order = ['.item-name', '.item-sub', '.item-price', '.seller', '.item-facts'].map(at);
@@ -1151,7 +1151,7 @@ test('Teil bearbeiten: drei Reiter, nichts verschachtelt', () => {
       eq([open(), dlg.classList.contains('editing'), !!d.getElementById(field).closest('.it-panel:not([hidden])')], [[n], n === 'photo', true]);
     }
     for (const id of ['itemName', 'itemCategory', 'itdsize', 'itdcond', 'itdcolor', 'itemNote', 'itemDelete']) ok(d.getElementById(id).closest('[data-panel=info]'), id + ' fehlt bei den Angaben');
-    for (const id of ['itdvis', 'itdprice', 'itdpin']) ok(d.getElementById(id).closest('[data-panel=vis]'), id + ' fehlt bei der Sichtbarkeit');
+    for (const id of ['itdvis', 'itdprice']) ok(d.getElementById(id).closest('[data-panel=vis]'), id + ' fehlt bei der Sichtbarkeit');
     eq([...d.getElementById('itEditRow').querySelectorAll('.btn')].map((b) => b.textContent.trim()), ['Abbrechen', 'Speichern']);
   } finally { tab('info'); dlg.className = classes; }
 });

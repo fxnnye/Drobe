@@ -114,7 +114,6 @@ $('itemForm').addEventListener('submit', async (e) => {
     const it = state.editingItem;
     const prevColor = it.color, prevAuto = !!it.hex; // hex gibt es nur bei automatisch erkannter Farbe
     if (!readDetails('itd', 'items', it)) { setItemTab('vis'); return e.preventDefault(); } // Preis falsch: Dialog bleibt offen und zeigt das Feld
-    if (typeof Profile !== 'undefined') Profile.setPinned(it.id, visOf(it) !== 'private' && $('itdpin').checked);
     it.name = $('itemName').value.trim() || it.name;
     it.category = $('itemCategory').value;
     const note = $('itemNote').value.trim();

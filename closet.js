@@ -151,7 +151,6 @@ $('bulkBar').querySelectorAll('[data-vis]').forEach((b) => {
     if (!sel.length) return toast('Schon so eingestellt');
     for (const it of sel) {
       applyVisibility(it, vis);
-      if (vis === 'private' && typeof Profile !== 'undefined') Profile.setPinned(it.id, false); // privat gehört nicht auf das Profil
       await dbPut('items', it);
     }
     toast(sel.length + (sel.length === 1 ? ' Teil: ' : ' Teile: ') + VIS.items[vis]);
