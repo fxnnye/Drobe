@@ -514,10 +514,10 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
       <input type="text" id="intAmt" inputmode="decimal" autocomplete="off">
     </label>
     <p class="muted small" id="intAmtHint" hidden></p>
-    <label class="field">Nachricht (optional)
+    <label class="field"><span id="intMsgLbl">Nachricht (optional)</span>
       <input type="text" id="intMsg" maxlength="200">
     </label>
-    <p class="muted small">Dein Benutzername und die Nachricht gehen an die Person. Bezahlt wird nicht über JAWNZ.</p>
+    <p class="muted small"><span>Dein Benutzername und die Nachricht gehen an die Person.</span> <span id="intNoPay">Bezahlt wird nicht über JAWNZ.</span></p>
     <p class="pay-hint" id="intPayHint" hidden><b>Zahlung direkt zwischen euch.</b> JAWNZ ist nur Vermittler, es läuft kein Geld über JAWNZ. Ohne Käuferschutz gibt es bei Betrug kein Geld zurück. Empfohlen: PayPal „Waren und Dienstleistungen“.</p>
     <p class="auth-error" id="intError" role="alert"></p>
     <div class="row">

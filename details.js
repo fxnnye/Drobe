@@ -133,7 +133,7 @@ function askConfirm(text, yesLabel = 'Löschen', info = false) { // info: nur ei
     };
     $('confirmYes').onclick = () => done(true);
     $('confirmNo').onclick = () => done(false);
-    d.onclose = () => done(false); // Esc
+    d.onclose = () => { if (!d.open) done(false); }; // Esc; ein spätes Ereignis der vorigen Rückfrage zählt nicht
     d.showModal();
   });
 }

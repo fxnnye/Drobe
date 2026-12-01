@@ -105,7 +105,7 @@ function renderCloset() {
     card.addEventListener('contextmenu', (e) => e.preventDefault());
     card.onclick = () => {
       if (Date.now() - closetLpAt < 600) return; // Klick direkt nach dem langen Drücken ignorieren
-      if (!closetSel) return openItemDialog(it);
+      if (!closetSel) return typeof Profile !== 'undefined' ? Profile.showOwnItem(it) : openItemDialog(it);
       const on = !closetSel.has(it.id);
       if (on) closetSel.add(it.id); else closetSel.delete(it.id);
       card.classList.toggle('selected', on);
