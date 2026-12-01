@@ -753,7 +753,7 @@ function refreshUpload() {
   const locked = u.busy || u.queue > 0;
   $('upAdd').disabled = locked || !u.cleared || !!u.loading || !!u.saving;
   $('upSkip').disabled = !!u.saving;
-  $('upBgNote').textContent = u.cleared ? 'Beim Titelbild ist der Hintergrund entfernt.'
+  $('upBgNote').textContent = u.cleared ? ''
     : u.busy ? 'Der Hintergrund vom Titelbild wird entfernt. Das gehört bei JAWNZ immer dazu.'
       : 'Ohne Freistellen kann das Teil nicht hinzugefügt werden.';
   const idle = !locked && !u.saving;
