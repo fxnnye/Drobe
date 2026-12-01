@@ -184,9 +184,20 @@ const Profile = (() => {
     if (!own) avatarOf(data.username).then((url) => { if (url) paintAvatar(av, url, data.username); });
     if (me && !own) {
       const bar = el('div', 'pub-tools');
-      const fb = toggle(el('button', 'btn'), 'toggle_follow', { p_username: data.username }, follows, data.username, ['Folgen', 'Du folgst']);
+      const refreshPeople = () => {
+        fetchPeople(data.username).then((pp) => {
+          if (!pp) return;
+          people = pp;
+          fBtn.textContent = pp.followers.length + ' Follower';
+          gBtn.textContent = pp.following.length + ' Folge ich';
+        });
+      };
+      const fb = toggle(el('button', 'btn follow-btn'), 'toggle_follow', { p_username: data.username }, follows, data.username, ['Folgen', 'Du folgst'], refreshPeople);
       fb.type = 'button';
-      head.append(fb);
+      const messageBtn = el('button', 'btn message-btn', 'Nachricht');
+      messageBtn.type = 'button';
+      messageBtn.onclick = () => openUserChat(data.username);
+      head.append(fb, messageBtn);
       const rb = el('button', 'btn', 'Melden');
       rb.type = 'button';
       rb.onclick = () => askReport(data.username, null);
@@ -714,7 +725,7 @@ const Profile = (() => {
     } catch (e) { console.error(e); /* Funktionen fehlen noch oder kein Netz: dann gilt der letzte Stand */ }
   }
   // Schalter für Folgen oder Merken; `rpcName` liefert den neuen Zustand zurück
-  function toggle(btn, rpcName, args, set, key, labels) {
+  function toggle(btn, rpcName, args, set, key, labels, afterChange) {
     btn.onclick = async () => {
       btn.disabled = true;
       try {
@@ -724,6 +735,7 @@ const Profile = (() => {
         showCounts();
         btn.textContent = data ? labels[1] : labels[0];
         btn.classList.toggle('on', !!data);
+        if (afterChange) afterChange(data);
       } catch (e) { console.error(e); toast((e && e.message) || 'Das hat nicht geklappt.'); }
       btn.disabled = false;
     };
@@ -952,7 +964,7 @@ const Profile = (() => {
   }
   // Kaufen = ich habe angefragt (oder mir bietet jemand etwas zu meinem Wunsch an), Verkaufen = jemand fragt nach meinem Teil (oder ich biete an)
   let inboxData = [], inboxTab = 'buy';
-  const sideOf = (m) => (m.kind === 'team' ? 'buy' : ((m.kind === 'interest') === m.mine ? 'buy' : 'sell'));
+  const sideOf = (m) => (m.kind === 'team' || m.kind === 'direct' ? 'buy' : ((m.kind === 'interest') === m.mine ? 'buy' : 'sell'));
   // „heute“, „gestern“, sonst nur Tag und Monat (Jahr nur, wenn es ein anderes ist)
   function relDay(t) {
     const d = new Date(t), now = new Date();
@@ -969,7 +981,7 @@ const Profile = (() => {
     $('msgBuyBadge').textContent = buyN || ''; $('msgSellBadge').textContent = sellN || '';
     document.querySelectorAll('#msgTabs .msg-tab[data-tab]').forEach((t) => { t.classList.toggle('active', t.dataset.tab === inboxTab); t.setAttribute('aria-selected', String(t.dataset.tab === inboxTab)); });
     const list = inboxData.filter((m) => sideOf(m) === inboxTab);
-    $('inboxEmpty').classList.toggle('show', !list.length);
+    $('inboxEmpty').classList.toggle('show', !thread && !list.length); // bei offenem Chat nie darüber zeigen
     if (!list.length) setEmpty($('inboxEmpty'), inboxTab === 'buy'
       ? { ic: 'chat', title: 'Keine Kauf-Nachrichten', text: 'Wenn du bei einem Teil nachfragst, erscheint die Unterhaltung hier.' }
       : { ic: 'chat', title: 'Keine Verkaufs-Nachrichten', text: 'Fragt jemand nach einem deiner Teile, erscheint es hier.' });
@@ -978,7 +990,7 @@ const Profile = (() => {
     for (const m of list) {
       const row = el('button', 'inbox-item thread-row msg-row' + (m.unread ? ' unread' : ''));
       row.type = 'button';
-      const subject = m.kind === 'team' ? 'Nachricht von JAWNZ' : m.kind === 'interest'
+      const subject = m.kind === 'team' ? 'Nachricht von JAWNZ' : m.kind === 'direct' ? 'Chat mit @' + m.other : m.kind === 'interest'
         ? (m.mine ? 'Interesse an „' : 'Interesse an deinem „') + (m.record_name || 'Teil') + '“'
         : (m.mine ? 'Zu „' : 'Zu deinem Wunsch „') + (m.record_name || 'Wunsch') + '“' + (m.ref_name ? ': ' + m.ref_name : '');
       const team = m.kind === 'team';
@@ -989,9 +1001,9 @@ const Profile = (() => {
       top.append(team ? el('b', 'msg-title', 'JAWNZ') : raw(el('b', 'msg-title', m.other)), el('span', 'muted small msg-date', relDay(m.last_at)));
       main.append(top);
       if (m.last_text) main.append(el('span', 'thread-last', (m.last_mine ? 'Du: ' : '') + m.last_text));
-      if (!team) main.append(raw(el('span', 'small msg-name', m.record_name || m.record_brand || 'Teil')));
+      if (!team && m.kind !== 'direct') main.append(raw(el('span', 'small msg-name', m.record_name || m.record_brand || 'Teil')));
       row.append(face, main);
-      if (!team) {
+      if (!team && m.kind !== 'direct') {
         const thumb = el('span', 'msg-thumb');
         const own = m.record_id && !m.mine && m.kind === 'interest' && typeof itemById === 'function' ? itemById(m.record_id) : null; // mein eigenes Teil: Foto liegt lokal
         if (own && own.blob) { const i = el('img'); i.alt = ''; i.src = urlFor(own); thumb.append(i); }
@@ -1150,14 +1162,15 @@ const Profile = (() => {
     $('threadPane').hidden = false;
     document.body.classList.add('in-thread');
     // Team-Nachrichten: der graue Kasten „JAWNZ“ steht oben neben „Zurück“, Absender und Bildplatz entfallen
-    const isTeam = m.kind === 'team', headBox = document.querySelector('#threadPane .thread-head');
+    const isTeam = m.kind === 'team', isDirect = m.kind === 'direct', headBox = document.querySelector('#threadPane .thread-head');
     $('threadWho').hidden = isTeam; $('threadThumb').hidden = isTeam;
+    $('threadItemBox').hidden = isDirect;
     $('threadItemBox').classList.toggle('in-head', isTeam);
     if (isTeam) headBox.append($('threadItemBox')); else headBox.after($('threadItemBox'));
     $('threadWho').replaceChildren(m.kind === 'team' ? el('span', 'avatar md', 'J') : avatarFor(m.other, 'md'), el('span', null, m.kind === 'team' ? 'JAWNZ' : m.other));
     // Das Teil, um das es geht: kleines Bild, Name und Art der Anfrage
-    $('threadItem').textContent = m.kind === 'team' ? 'JAWNZ' : (m.record_name || (m.kind === 'interest' ? 'Teil' : 'Wunsch'));
-    $('threadAbout').textContent = m.kind === 'team' ? 'Nachricht von JAWNZ' : m.kind === 'interest'
+    $('threadItem').textContent = isDirect ? '' : m.kind === 'team' ? 'JAWNZ' : (m.record_name || (m.kind === 'interest' ? 'Teil' : 'Wunsch'));
+    $('threadAbout').textContent = isDirect ? '' : m.kind === 'team' ? 'Nachricht von JAWNZ' : m.kind === 'interest'
       ? (m.mine ? 'Deine Anfrage zu diesem Teil' : 'Anfrage zu deinem Teil')
       : (m.mine ? 'Dein Angebot zu diesem Wunsch' : 'Angebot zu deinem Wunsch') + (m.ref_name ? ': ' + m.ref_name : '');
     const th = $('threadThumb');
@@ -1184,6 +1197,30 @@ const Profile = (() => {
     refreshThread(true);
     clearInterval(threadTimer);
     threadTimer = setInterval(() => { if (document.hidden || !$('threadPane').offsetParent) return; refreshThread(false); }, 10000);
+  }
+
+  async function openUserChat(name) {
+    const sb = Cloud.client();
+    if (!sb || !Cloud.user()) { loginGate('Nachrichten'); return; }
+    if (!navigator.onLine) { toast('Für Nachrichten brauchst du eine Internetverbindung.'); return; }
+    try {
+      const { data: threads, error: threadsError } = await sb.rpc('my_threads');
+      if (threadsError) throw threadsError;
+      let conversation = (threads || []).find((item) => item.other === name && item.kind !== 'team');
+      if (!conversation) {
+        const { data: id, error } = await sb.rpc('open_direct_chat', { p_username: name });
+        if (error) throw error;
+        if (!id) throw new Error('Der Chat konnte nicht geöffnet werden.');
+        conversation = { id, other: name, kind: 'direct' };
+      }
+      history.pushState(null, '', location.pathname + location.search);
+      await route();
+      showView('messages');
+      openThread(conversation);
+    } catch (e) {
+      console.error(e);
+      toast((e && e.message) || 'Der Chat konnte nicht geöffnet werden.');
+    }
   }
   // Foto verkleinern (längste Seite 1280 px) und als JPEG ablegen
   function shrinkPhoto(file) {
@@ -1240,6 +1277,7 @@ const Profile = (() => {
 
   /* ---------- Eigenes Profil: Foto und Text ---------- */
   let ownCity = '';
+  let ownBio = '';
   let ownAvatar = null; // Data-URL oder null
   let pendingAvatar; // undefined = unverändert, '' = entfernen, sonst neue Data-URL
   // Zeigt ein Profilbild, sonst den Anfangsbuchstaben
@@ -1280,6 +1318,8 @@ const Profile = (() => {
       const { data, error } = await sb.rpc('my_profile_text');
       if (error) throw error;
       $('profBio').value = (data && data.bio) || '';
+      ownBio = (data && data.bio) || '';
+      renderMeHead();
       ownCity = (data && data.city) || ''; // wird nicht mehr angezeigt oder bearbeitet, bleibt beim Speichern aber unverändert
       ownAvatar = (data && data.avatar) || null;
       paintOwnAvatars();
@@ -1360,6 +1400,8 @@ const Profile = (() => {
       const sb = Cloud.client();
       const { error } = await sb.rpc('update_my_profile', { p_bio: $('profBio').value, p_city: ownCity });
       if (error) throw error;
+      ownBio = $('profBio').value.trim();
+      renderMeHead();
       if (!$('pfCrop').hidden) pendingAvatar = cropResult();
       if (pendingAvatar !== undefined) {
         const r = await sb.rpc('set_my_avatar', { p_avatar: pendingAvatar });
@@ -1578,5 +1620,5 @@ const Profile = (() => {
     for (const rec of list) grid.append(feedCard(rec, urls, rec.outfit ? 'outfits' : shape));
   }
 
-  return { paintOwnAvatars, loadPeople, openPeople, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
+  return { paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, start, isPinned, setPinned, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
 })();

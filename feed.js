@@ -189,6 +189,9 @@ function renderMeHead() {
   Profile.paintOwnAvatars();
   const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
   $('meCounts').textContent = [n(items.length, 'Teil', 'Teile'), n(outfits.length, 'Outfit', 'Outfits')].join(' · ');
+  const bio = Profile.getOwnBio();
+  $('meBio').textContent = bio;
+  $('meBio').hidden = !bio;
   $('meProfile').hidden = !u;
 }
 
