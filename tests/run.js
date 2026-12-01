@@ -1001,6 +1001,9 @@ test('Nachricht-Button öffnet den Direktchat mit dem Profil', async () => {
     ok(calls.some(([name, args]) => name === 'open_direct_chat' && args.p_username === 'mara'), 'Direktchat wurde nicht angefordert');
     ok(d.getElementById('threadWho').textContent.includes('mara'), 'Chatpartner fehlt im Chatkopf');
     eq(d.getElementById('threadItemBox').hidden, true);
+    eq(w.getComputedStyle(d.getElementById('threadItemBox')).display, 'none', 'Leerer Teil-Kasten ist im Direktchat sichtbar');
+    await wait(); // die Nachrichtenliste lädt im Hintergrund fertig
+    eq(d.getElementById('inboxEmpty').classList.contains('show'), false, 'Hinweis „keine Nachrichten“ steht über dem Chat');
   } finally {
     w.location.hash = '';
     W('Profile').leaveThread();

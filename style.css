@@ -892,6 +892,7 @@ textarea::placeholder { color: #a8a8a8; opacity: 1; }
 .thread-head { align-items: center; gap: 16px; }
 .thread-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; margin: 0 0 16px; border: 0; border-radius: var(--r-card); background: var(--gray); font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .thread-item:disabled { cursor: default; }
+.thread-item[hidden] { display: none; }
 .thread-item-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .thread-item-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-thumb.sm { width: 48px; height: 48px; flex: none; border-radius: 10px; background: var(--bg); }

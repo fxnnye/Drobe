@@ -981,7 +981,7 @@ const Profile = (() => {
     $('msgBuyBadge').textContent = buyN || ''; $('msgSellBadge').textContent = sellN || '';
     document.querySelectorAll('#msgTabs .msg-tab[data-tab]').forEach((t) => { t.classList.toggle('active', t.dataset.tab === inboxTab); t.setAttribute('aria-selected', String(t.dataset.tab === inboxTab)); });
     const list = inboxData.filter((m) => sideOf(m) === inboxTab);
-    $('inboxEmpty').classList.toggle('show', !list.length);
+    $('inboxEmpty').classList.toggle('show', !thread && !list.length); // bei offenem Chat nie darüber zeigen
     if (!list.length) setEmpty($('inboxEmpty'), inboxTab === 'buy'
       ? { ic: 'chat', title: 'Keine Kauf-Nachrichten', text: 'Wenn du bei einem Teil nachfragst, erscheint die Unterhaltung hier.' }
       : { ic: 'chat', title: 'Keine Verkaufs-Nachrichten', text: 'Fragt jemand nach einem deiner Teile, erscheint es hier.' });
