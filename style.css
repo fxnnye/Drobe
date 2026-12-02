@@ -1839,3 +1839,4 @@ body:not(.guest) .web-lang { display: none; }
 .item-stats .stat-ic { display: inline-flex; }
 .item-stats .stat-ic.heart { color: var(--red); }
 .item-stats .stat-ic.eye { color: var(--muted, #666); }
+.item-stats p[hidden] { display: none; }
