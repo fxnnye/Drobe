@@ -200,10 +200,13 @@ function itemStatsBox(owner, id, own) {
   likes.className = 'item-likes'; views.className = 'item-views'; hint.className = 'muted small'; hint.textContent = 'Nur du siehst die Aufrufe.';
   likes.hidden = views.hidden = hint.hidden = true;
   box.append(likes, views, hint);
+  // Zeichen und Text getrennt, damit der Text für sich übersetzt werden kann
+  const icon = (t) => { const s = document.createElement('span'); s.textContent = t; s.setAttribute('data-no-i18n', ''); return s; };
+  const label = (t) => { const s = document.createElement('span'); s.textContent = t; return s; };
   let n = 0, loaded = false;
   const paint = () => {
     likes.hidden = n < 1;
-    likes.textContent = n < 1 ? '' : '♥ ' + likeLabel(n);
+    likes.replaceChildren(...(n < 1 ? [] : [icon('♥ '), label(likeLabel(n))]));
     box.hidden = likes.hidden && views.hidden;
   };
   box.bump = (d) => { if (loaded) { n = Math.max(0, n + d); paint(); } };
@@ -211,7 +214,7 @@ function itemStatsBox(owner, id, own) {
   if (own && Cloud.client() && navigator.onLine) {
     Cloud.client().rpc('item_views', { p_id: id }).then((r) => {
       if (r.error || r.data == null) return;
-      views.textContent = '👁 ' + viewLabel(Number(r.data));
+      views.replaceChildren(icon('👁 '), label(viewLabel(Number(r.data))));
       views.hidden = hint.hidden = false;
       box.hidden = false;
     }, () => {});
