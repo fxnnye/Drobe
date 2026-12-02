@@ -1984,6 +1984,15 @@ test('Eigenes Teil: Likes und Aufrufe mit Hinweis, dass nur du sie siehst', asyn
     eq(server.calls.find(([n]) => n === 'item_views')[1], { p_id: 'a' });
   });
 });
+test('Eigenes Teil ohne Likes: Besitzer sieht „0 Personen“, Fremde sehen nichts', async () => {
+  await withStats(statsServer({}, 3), { id: 'me', name: 'ich' }, async () => {
+    const mine = W('itemStatsBox')('ich', 'a', true), other = W('itemStatsBox')('mara', 'a', false);
+    ok(await until(() => !mine.querySelector('.item-views').hidden), 'Aufrufe fehlen');
+    eq(mine.querySelector('.item-likes').textContent, '♥ 0 Personen haben es gemerkt');
+    await new Promise((r) => setTimeout(r, 120));
+    eq(other.hidden, true);
+  });
+});
 test('Ohne Likes und ohne Aufrufe-Funktion bleibt der Block weg', async () => {
   await withStats(statsServer({}, 0, { fail: true }), { id: 'me', name: 'ich' }, async () => {
     const box = W('itemStatsBox')('ich', 'a', true);

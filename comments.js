@@ -165,11 +165,11 @@ const viewLabel = (n) => (n === 1 ? '1 Aufruf' : n.toLocaleString('de-DE') + ' A
 // Likes vieler Teile in einer Anfrage (Feed-Karten): keys = „benutzername/teil-id“, Antwort {key: Zahl}
 async function fetchLikes(keys) {
   const sb = Cloud.client();
-  if (!sb || !keys.length || !navigator.onLine) return {};
+  if (!sb || !keys.length || !navigator.onLine) return null;
   try {
     const { data, error } = await sb.rpc('item_like_counts', { p_keys: keys.slice(0, 80) });
-    return error || !data || typeof data !== 'object' ? {} : data;
-  } catch (e) { return {}; }
+    return error || !data || typeof data !== 'object' ? null : data; // null: nicht erreichbar, dann keine Zahl zeigen
+  } catch (e) { return null; }
 }
 // Sammelt Wünsche der Karten und fragt sie gemeinsam ab; show(n) wird nur bei n > 0 gerufen
 const likeQueue = [];
@@ -179,7 +179,7 @@ function likesFor(key, show) {
   setTimeout(async () => {
     const batch = likeQueue.splice(0);
     const got = await fetchLikes([...new Set(batch.map(([k]) => k))]);
-    for (const [k, fn] of batch) if (got[k] > 0) fn(got[k]);
+    for (const [k, fn] of batch) if (got && got[k] > 0) fn(got[k]);
   }, 40);
 }
 // Kleine Zeile mit Herz und Zahl für eine Feed-Karte
@@ -205,12 +205,12 @@ function itemStatsBox(owner, id, own) {
   const label = (t) => { const s = document.createElement('span'); s.textContent = t; return s; };
   let n = 0, loaded = false;
   const paint = () => {
-    likes.hidden = n < 1;
-    likes.replaceChildren(...(n < 1 ? [] : [icon('♥ '), label(likeLabel(n))]));
+    likes.hidden = n < 1 && !own; // der Besitzer sieht auch „0 Personen“, andere nur echte Likes
+    likes.replaceChildren(...(likes.hidden ? [] : [icon('♥ '), label(likeLabel(n))]));
     box.hidden = likes.hidden && views.hidden;
   };
   box.bump = (d) => { if (loaded) { n = Math.max(0, n + d); paint(); } };
-  fetchLikes([owner + '/' + id]).then((got) => { n = got[owner + '/' + id] || 0; loaded = true; paint(); });
+  fetchLikes([owner + '/' + id]).then((got) => { if (!got) return; n = got[owner.toLowerCase() + '/' + id] || got[owner + '/' + id] || 0; loaded = true; paint(); });
   if (own && Cloud.client() && navigator.onLine) {
     Cloud.client().rpc('item_views', { p_id: id }).then((r) => {
       if (r.error || r.data == null) return;
