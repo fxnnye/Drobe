@@ -156,3 +156,65 @@ function commentsBox(owner, id, focus) {
   load().catch((e) => console.warn('Kommentare nicht geladen', e));
   return box;
 }
+
+/* ---------- Likes und Aufrufe (Server: Migration 0068) ----------
+   Likes: Zahl der Merker eines öffentlichen Teils, sieht jeder (nie wer). Aufrufe: sieht nur der Besitzer an seinem Teil.
+   Fehlt die Migration oder ist man offline, bleibt die Zahl einfach weg. */
+const likeLabel = (n) => (n === 1 ? '1 Person hat es gemerkt' : n.toLocaleString('de-DE') + ' Personen haben es gemerkt');
+const viewLabel = (n) => (n === 1 ? '1 Aufruf' : n.toLocaleString('de-DE') + ' Aufrufe');
+// Likes vieler Teile in einer Anfrage (Feed-Karten): keys = „benutzername/teil-id“, Antwort {key: Zahl}
+async function fetchLikes(keys) {
+  const sb = Cloud.client();
+  if (!sb || !keys.length || !navigator.onLine) return {};
+  try {
+    const { data, error } = await sb.rpc('item_like_counts', { p_keys: keys.slice(0, 80) });
+    return error || !data || typeof data !== 'object' ? {} : data;
+  } catch (e) { return {}; }
+}
+// Sammelt Wünsche der Karten und fragt sie gemeinsam ab; show(n) wird nur bei n > 0 gerufen
+const likeQueue = [];
+function likesFor(key, show) {
+  likeQueue.push([key, show]);
+  if (likeQueue.length > 1) return;
+  setTimeout(async () => {
+    const batch = likeQueue.splice(0);
+    const got = await fetchLikes([...new Set(batch.map(([k]) => k))]);
+    for (const [k, fn] of batch) if (got[k] > 0) fn(got[k]);
+  }, 40);
+}
+// Kleine Zeile mit Herz und Zahl für eine Feed-Karte
+function likeBadge(n) {
+  const b = document.createElement('span');
+  b.className = 'feed-likes';
+  b.textContent = '♥ ' + n.toLocaleString('de-DE');
+  b.title = likeLabel(n);
+  b.setAttribute('data-no-i18n', '');
+  return b;
+}
+// Block auf der Teil-Seite: Likes für alle, Aufrufe nur wenn `own` (eigenes öffentliches Teil). box.bump(±1) passt die Likes nach „Merken“ an.
+function itemStatsBox(owner, id, own) {
+  const box = document.createElement('div');
+  box.className = 'item-stats';
+  box.hidden = true;
+  const likes = document.createElement('p'), views = document.createElement('p'), hint = document.createElement('p');
+  likes.className = 'item-likes'; views.className = 'item-views'; hint.className = 'muted small'; hint.textContent = 'Nur du siehst die Aufrufe.';
+  likes.hidden = views.hidden = hint.hidden = true;
+  box.append(likes, views, hint);
+  let n = 0, loaded = false;
+  const paint = () => {
+    likes.hidden = n < 1;
+    likes.textContent = n < 1 ? '' : '♥ ' + likeLabel(n);
+    box.hidden = likes.hidden && views.hidden;
+  };
+  box.bump = (d) => { if (loaded) { n = Math.max(0, n + d); paint(); } };
+  fetchLikes([owner + '/' + id]).then((got) => { n = got[owner + '/' + id] || 0; loaded = true; paint(); });
+  if (own && Cloud.client() && navigator.onLine) {
+    Cloud.client().rpc('item_views', { p_id: id }).then((r) => {
+      if (r.error || r.data == null) return;
+      views.textContent = '👁 ' + viewLabel(Number(r.data));
+      views.hidden = hint.hidden = false;
+      box.hidden = false;
+    }, () => {});
+  }
+  return box;
+}

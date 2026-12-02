@@ -269,12 +269,13 @@ Object.assign(I18N.en, {
     'Einheitsgröße': 'One size', 'Kleidung': 'Clothing',
     'Teilen': 'Share', 'Mehr': 'More', 'Kommentar': 'Comment',
     'Noch keine Kommentare.': 'No comments yet.', 'Kommentar schreiben …': 'Write a comment …', 'Antworten': 'Reply', 'Anmelden, um zu kommentieren': 'Sign in to comment', 'Kommentar löschen?': 'Delete comment?', 'gerade eben': 'just now', 'Bitte schreib etwas.': 'Please write something.', 'Höchstens 500 Zeichen.': 'At most 500 characters.', 'Das waren viele Kommentare. Bitte warte kurz.': 'That was a lot of comments. Please wait a moment.', 'Diesen Kommentar gibt es nicht mehr.': 'This comment no longer exists.', 'Kommentare': 'Comments',
+    '1 Person hat es gemerkt': '1 person saved this', '1 Aufruf': '1 view', 'Nur du siehst die Aufrufe.': 'Only you can see the views.',
 });
 // Sätze mit Zahlen oder Namen: [Muster, Ersatz]
 const I18N_PATTERNS = {
   en: [
     [/^Verkaufspreis (.+), geboten wurden (.+)\.$/, 'Listed at $1, offered $2.'], [/^Verkaufspreis (.+)\.$/, 'Listed at $1.'], [/^Gegenangebot: (.+)\.$/, 'Counter-offer: $1.'],
-    [/^Alle (\d+) Kommentare ansehen$/, 'View all $1 comments'], [/^(\d+) Min\.$/, '$1 min'], [/^(\d+) Std\.$/, '$1 h'],
+    [/^Alle (\d+) Kommentare ansehen$/, 'View all $1 comments'], [/^([\d.]+) Personen haben es gemerkt$/, '$1 people saved this'], [/^([\d.]+) Aufrufe$/, '$1 views'], [/^(\d+) Min\.$/, '$1 min'], [/^(\d+) Std\.$/, '$1 h'],
     // zusammengesetzte Sätze mit Zahlen und Namen; Teile davon werden mit trText mitübersetzt
     [/^seit (\d.+)$/, 'since $1'], [/^bis (\d.+)$/, 'until $1'], [/^1 Outfit$/, '1 outfit'], [/^(\d+) Outfits$/, '$1 outfits'], [/^1 Bewertung$/, '1 review'], [/^(\d+) Bewertungen$/, '$1 reviews'], [/^(\d+) fehlt$/, '$1 missing'],
     [/^✓ (\d+) echt$/, '✓ $1 real'], [/^Ab (\d+) Fake-Stimmen wird das Teil eingefroren und vom Team geprüft\.$/, 'From $1 fake votes on, the item is frozen and checked by the team.'],

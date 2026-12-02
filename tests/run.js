@@ -1934,6 +1934,86 @@ test('Fremdes Teil: Kaufen nur bei „Zum Verkauf“, sonst nur eine Nachricht z
   }
 });
 
+/* ---------- Likes und Aufrufe ---------- */
+group('Likes und Aufrufe');
+// Gespielter Server wie Migration 0068: Likes für jeden, Aufrufe nur für den Besitzer
+function statsServer(likes, views, opts = {}) {
+  const calls = [];
+  return { calls, sb: { rpc: async (name, args) => {
+    calls.push([name, args]);
+    if (opts.fail) return { data: null, error: { message: 'function does not exist' } };
+    if (name === 'item_like_counts') return { data: Object.fromEntries(args.p_keys.filter((k) => likes[k]).map((k) => [k, likes[k]])), error: null };
+    if (name === 'item_views') return { data: views, error: null };
+    return { data: null, error: null };
+  } } };
+}
+async function withStats(server, user, fn) {
+  const w = frame.contentWindow, C = W('Cloud'), client = C.client, current = C.user;
+  try { C.client = () => server.sb; C.user = () => user; await fn(w); } finally { C.client = client; C.user = current; }
+}
+test('Likes-Text: eine Person, viele Personen, Aufrufe', () => {
+  eq([W('likeLabel')(1), W('likeLabel')(1234), W('viewLabel')(1), W('viewLabel')(7)], ['1 Person hat es gemerkt', '1.234 Personen haben es gemerkt', '1 Aufruf', '7 Aufrufe']);
+});
+test('Fremdes Teil: Likes als Zahl, aber keine Aufrufe und kein Aufruf-Abruf', async () => {
+  const server = statsServer({ 'mara/a': 3 }, 99);
+  await withStats(server, { id: 'me', name: 'ich' }, async () => {
+    const box = W('itemStatsBox')('mara', 'a', false);
+    ok(await until(() => !box.hidden), 'Likes fehlen');
+    eq(box.querySelector('.item-likes').textContent, '♥ 3 Personen haben es gemerkt');
+    eq(box.querySelector('.item-views').hidden, true);
+    ok([...box.children].every((p) => p.hidden || !p.textContent.includes('Aufruf')), 'Aufrufe sichtbar');
+    ok(!server.calls.some(([n]) => n === 'item_views'), 'Aufrufe wurden abgefragt');
+    box.bump(1);
+    eq(box.querySelector('.item-likes').textContent, '♥ 4 Personen haben es gemerkt');
+  });
+});
+test('Gast sieht Likes (ohne Anmeldung)', async () => {
+  await withStats(statsServer({ 'mara/a': 1 }, 0), null, async () => {
+    const box = W('itemStatsBox')('mara', 'a', false);
+    ok(await until(() => !box.hidden), 'Likes fehlen');
+    eq(box.querySelector('.item-likes').textContent, '♥ 1 Person hat es gemerkt');
+  });
+});
+test('Eigenes Teil: Likes und Aufrufe mit Hinweis, dass nur du sie siehst', async () => {
+  const server = statsServer({ 'ich/a': 2 }, 12);
+  await withStats(server, { id: 'me', name: 'ich' }, async () => {
+    const box = W('itemStatsBox')('ich', 'a', true);
+    ok(await until(() => !box.querySelector('.item-views').hidden), 'Aufrufe fehlen');
+    eq(box.querySelector('.item-views').textContent, '👁 12 Aufrufe');
+    eq(box.querySelector('.item-likes').textContent, '♥ 2 Personen haben es gemerkt');
+    eq(server.calls.find(([n]) => n === 'item_views')[1], { p_id: 'a' });
+  });
+});
+test('Ohne Likes und ohne Aufrufe-Funktion bleibt der Block weg', async () => {
+  await withStats(statsServer({}, 0, { fail: true }), { id: 'me', name: 'ich' }, async () => {
+    const box = W('itemStatsBox')('ich', 'a', true);
+    await new Promise((r) => setTimeout(r, 120));
+    eq(box.hidden, true);
+  });
+});
+test('Feed-Karten: Likes aller Karten in einer Anfrage, Karte ohne Likes zeigt nichts', async () => {
+  const server = statsServer({ 'mara/a': 5 }, 0);
+  await withStats(server, null, async (w) => {
+    const metas = [w.document.createElement('div'), w.document.createElement('div')];
+    W('likesFor')('mara/a', (n) => metas[0].append(W('likeBadge')(n)));
+    W('likesFor')('mara/b', (n) => metas[1].append(W('likeBadge')(n)));
+    ok(await until(() => metas[0].children.length === 1), 'Likes fehlen');
+    eq(metas[0].textContent, '♥ 5');
+    eq(metas[1].children.length, 0);
+    eq(server.calls.filter(([n]) => n === 'item_like_counts').length, 1);
+  });
+});
+test('Migration 0068: Likes ohne Namen für alle, Aufrufe nur für den Besitzer, Besitzer und Doppeltes zählen nicht', async () => {
+  const sql = await text('supabase/migrations/0068_likes_und_aufrufe.sql');
+  ok(/grant execute on function public\.item_like_counts\(text\[\]\) to anon, authenticated/.test(sql), 'Likes nicht für alle');
+  ok(/revoke all on function public\.item_views\(text\) from public, anon/.test(sql), 'Aufrufe für Gäste offen');
+  ok(/v\.owner_id = auth\.uid\(\)/.test(sql), 'Aufrufe nicht auf Besitzer beschränkt');
+  ok(/target = me then return/.test(sql), 'eigene Aufrufe zählen');
+  ok(/on conflict do nothing;\s*get diagnostics n = row_count/.test(sql), 'Tagessperre fehlt');
+  ok(!/jsonb_build_object\([^)]*user_id/.test(sql.split('item_like_counts')[1].split('item_views')[0]), 'Likes geben Namen preis');
+  ok(/revoke all on public\.item_view_totals from anon, authenticated/.test(sql), 'Zähler offen lesbar');
+});
+
 /* ---------- Lauf ---------- */
 (async () => {
   await ready;

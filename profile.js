@@ -535,6 +535,8 @@ const Profile = (() => {
       sub.firstChild.replaceChildren(b);
     }
     if (it.vis === 'sale' && it.price != null) info.append(el('p', 'item-price', money(it.price)));
+    const stats = itemStatsBox(data.username, id, own && it.vis !== 'private'); // Likes für alle, Aufrufe nur für den Besitzer
+    info.append(stats);
     let goBtn = null;
     buyBar = null;
     if (!own) { // „Merken“ und darunter bzw. daneben: bei Teilen „Zum Verkauf“ die Kaufanfrage, sonst nur eine Nachricht. Am Handy fest am unteren Rand
@@ -542,7 +544,7 @@ const Profile = (() => {
       goBtn = el('button', 'btn primary full', it.vis === 'sale' ? 'Kaufanfrage senden' : 'Nachricht schicken');
       goBtn.type = 'button';
       goBtn.onclick = me ? () => askInterest('interest', data.username, it) : askLogin;
-      buy.append(saveBtn(it, data.username, 'full'), goBtn);
+      buy.append(saveBtn(it, data.username, 'full', (on) => stats.bump(on ? 1 : -1)), goBtn);
       const slot = el('div', 'item-buy-slot');
       info.append(slot);
       page.dataset.buy = '1';
@@ -651,6 +653,8 @@ const Profile = (() => {
       sub.firstChild.replaceChildren(b);
     }
     if (it.price != null) info.append(el('p', 'item-price', money(it.price)));
+    const me0 = Cloud.user();
+    if (me0 && visOf(it) !== 'private') info.append(itemStatsBox(me0.name, it.id, true));
     const bar = el('div', 'item-buy');
     const edit = el('button', 'btn primary full', 'Bearbeiten');
     edit.type = 'button';
@@ -802,11 +806,11 @@ const Profile = (() => {
   }
 
   // Merken-Knopf eines fremden Teils; ohne Konto führt er zur Anmeldung
-  function saveBtn(it, username, cls) {
+  function saveBtn(it, username, cls, onChange) {
     const b = el('button', 'btn save-btn ' + cls);
     b.type = 'button';
     if (!Cloud.user()) { b.textContent = '♡ Merken'; b.onclick = () => Cloud.showAuth(false); return b; }
-    return toggle(b, 'toggle_save', { p_username: username, p_item: it.id }, saved, username + '/' + it.id, ['♡ Merken', '♥ Gemerkt']);
+    return toggle(b, 'toggle_save', { p_username: username, p_item: it.id }, saved, username + '/' + it.id, ['♡ Merken', '♥ Gemerkt'], onChange);
   }
 
   // Listen unter „Profil“: wer mir folgt und wem ich folge
@@ -1831,6 +1835,7 @@ const Profile = (() => {
       const sub = subLine('span', 'muted small', [[rec.size, true], [rec.cond]]);
       if (sub) meta.append(sub);
       if (rec.vis === 'sale') meta.append(el('b', 'feed-price', rec.price != null ? money(rec.price) : 'Zum Verkauf'));
+      if (rec.username && rec.id) likesFor(rec.username + '/' + rec.id, (n) => meta.append(likeBadge(n)));
     } else {
       meta.append(rec.name ? raw(el('b', null, rec.name)) : el('b', null, 'Outfit'));
     }

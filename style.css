@@ -1828,3 +1828,8 @@ body:not(.guest) .web-lang { display: none; }
   body.kb-open:has(#publicView:not([hidden]) .item-page[data-buy]) .buy-bar { display: none; }
   #commentMenu { width: 100%; }
 }
+
+/* Likes und Aufrufe */
+.item-stats { margin: 8px 0 0; display: grid; gap: 2px; }
+.item-stats p { margin: 0; font-size: 14px; }
+.feed-card .meta .feed-likes { display: block; margin-top: 4px; font-size: 13px; color: var(--muted, #666); }
