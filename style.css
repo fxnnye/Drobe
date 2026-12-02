@@ -1835,3 +1835,7 @@ body:not(.guest) .web-lang { display: none; }
 .feed-card .meta .feed-likes { display: block; margin-top: 4px; font-size: 13px; color: var(--muted, #666); }
 .heart-btn.has-n { width: auto; min-width: 36px; padding: 0 11px 0 9px; gap: 5px; border-radius: 18px; font: inherit; font-size: 14px; font-weight: 600; }
 .heart-btn .heart-n { line-height: 1; }
+.item-stats p { display: flex; align-items: center; gap: 7px; }
+.item-stats .stat-ic { display: inline-flex; }
+.item-stats .stat-ic.heart { color: var(--red); }
+.item-stats .stat-ic.eye { color: var(--muted, #666); }

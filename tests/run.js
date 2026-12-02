@@ -1959,19 +1959,19 @@ test('Fremdes Teil: Likes als Zahl, aber keine Aufrufe und kein Aufruf-Abruf', a
   await withStats(server, { id: 'me', name: 'ich' }, async () => {
     const box = W('itemStatsBox')('mara', 'a', false);
     ok(await until(() => !box.hidden), 'Likes fehlen');
-    eq(box.querySelector('.item-likes').textContent, '♥ 3 Personen haben es gemerkt');
+    eq(box.querySelector('.item-likes').textContent, '3 Personen haben es gemerkt');
     eq(box.querySelector('.item-views').hidden, true);
     ok([...box.children].every((p) => p.hidden || !p.textContent.includes('Aufruf')), 'Aufrufe sichtbar');
     ok(!server.calls.some(([n]) => n === 'item_views'), 'Aufrufe wurden abgefragt');
     box.bump(1);
-    eq(box.querySelector('.item-likes').textContent, '♥ 4 Personen haben es gemerkt');
+    eq(box.querySelector('.item-likes').textContent, '4 Personen haben es gemerkt');
   });
 });
 test('Gast sieht Likes (ohne Anmeldung)', async () => {
   await withStats(statsServer({ 'mara/a': 1 }, 0), null, async () => {
     const box = W('itemStatsBox')('mara', 'a', false);
     ok(await until(() => !box.hidden), 'Likes fehlen');
-    eq(box.querySelector('.item-likes').textContent, '♥ 1 Person hat es gemerkt');
+    eq(box.querySelector('.item-likes').textContent, '1 Person hat es gemerkt');
   });
 });
 test('Eigenes Teil: Likes und Aufrufe mit Hinweis, dass nur du sie siehst', async () => {
@@ -1979,8 +1979,8 @@ test('Eigenes Teil: Likes und Aufrufe mit Hinweis, dass nur du sie siehst', asyn
   await withStats(server, { id: 'me', name: 'ich' }, async () => {
     const box = W('itemStatsBox')('ich', 'a', true);
     ok(await until(() => !box.querySelector('.item-views').hidden), 'Aufrufe fehlen');
-    eq(box.querySelector('.item-views').textContent, '👁 12 Aufrufe');
-    eq(box.querySelector('.item-likes').textContent, '♥ 2 Personen haben es gemerkt');
+    eq(box.querySelector('.item-views').textContent, '12 Aufrufe');
+    eq(box.querySelector('.item-likes').textContent, '2 Personen haben es gemerkt');
     eq(server.calls.find(([n]) => n === 'item_views')[1], { p_id: 'a' });
   });
 });
@@ -1988,7 +1988,7 @@ test('Eigenes Teil ohne Likes: Besitzer sieht „0 Personen“, Fremde sehen nic
   await withStats(statsServer({}, 3), { id: 'me', name: 'ich' }, async () => {
     const mine = W('itemStatsBox')('ich', 'a', true), other = W('itemStatsBox')('mara', 'a', false);
     ok(await until(() => !mine.querySelector('.item-views').hidden), 'Aufrufe fehlen');
-    eq(mine.querySelector('.item-likes').textContent, '♥ 0 Personen haben es gemerkt');
+    eq(mine.querySelector('.item-likes').textContent, '0 Personen haben es gemerkt');
     await new Promise((r) => setTimeout(r, 120));
     eq(other.hidden, true);
   });

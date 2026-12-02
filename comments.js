@@ -201,12 +201,17 @@ function itemStatsBox(owner, id, own) {
   likes.hidden = views.hidden = hint.hidden = true;
   box.append(likes, views, hint);
   // Zeichen und Text getrennt, damit der Text für sich übersetzt werden kann
-  const icon = (t) => { const s = document.createElement('span'); s.textContent = t; s.setAttribute('data-no-i18n', ''); return s; };
+  const SVG = {
+    heart: '<path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8 3.4 5 6.5 5c2 0 3.5 1.1 4.5 2.6h2C14 6.1 15.5 5 17.5 5c3.1 0 5 3 3.8 6.3-1.8 4.6-9.3 9.2-9.3 9.2z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+    eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  };
+  // Kleines Zeichen wie das Herz auf den Karten (gleiche Form, rot bei Likes)
+  const icon = (name) => { const s = document.createElement('span'); s.className = 'stat-ic ' + name; s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18">' + SVG[name] + '</svg>'; return s; };
   const label = (t) => { const s = document.createElement('span'); s.textContent = t; return s; };
   let n = 0, loaded = false;
   const paint = () => {
     likes.hidden = n < 1 && !own; // der Besitzer sieht auch „0 Personen“, andere nur echte Likes
-    likes.replaceChildren(...(likes.hidden ? [] : [icon('♥ '), label(likeLabel(n))]));
+    likes.replaceChildren(...(likes.hidden ? [] : [icon('heart'), label(likeLabel(n))]));
     box.hidden = likes.hidden && views.hidden;
   };
   box.bump = (d) => { if (loaded) { n = Math.max(0, n + d); paint(); } };
@@ -214,7 +219,7 @@ function itemStatsBox(owner, id, own) {
   if (own && Cloud.client() && navigator.onLine) {
     Cloud.client().rpc('item_views', { p_id: id }).then((r) => {
       if (r.error || r.data == null) return;
-      views.replaceChildren(icon('👁 '), label(viewLabel(Number(r.data))));
+      views.replaceChildren(icon('eye'), label(viewLabel(Number(r.data))));
       views.hidden = hint.hidden = false;
       box.hidden = false;
     }, () => {});
