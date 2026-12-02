@@ -257,7 +257,8 @@ const Profile = (() => {
     const set = kind === 'outfit' ? savedOutfits : saved, key = username + '/' + id;
     const rpcName = kind === 'outfit' ? 'toggle_outfit_save' : 'toggle_save';
     const args = kind === 'outfit' ? { p_username: username, p_id: id } : { p_username: username, p_item: id };
-    const paintH = () => { const on = set.has(key); hb.innerHTML = HEART(on); hb.classList.toggle('on', on); hb.setAttribute('aria-pressed', on ? 'true' : 'false'); };
+    let likeN = 0; // Zahl der Merker, steht neben dem Herz
+    const paintH = () => { const on = set.has(key); hb.innerHTML = HEART(on) + (likeN > 0 ? '<span class="heart-n">' + likeN.toLocaleString('de-DE') + '</span>' : ''); hb.classList.toggle('has-n', likeN > 0); hb.classList.toggle('on', on); hb.setAttribute('aria-pressed', on ? 'true' : 'false'); };
     paintH();
     hb.onclick = async (e) => {
       e.stopPropagation();
@@ -267,12 +268,14 @@ const Profile = (() => {
         const { data, error } = await Cloud.client().rpc(rpcName, args);
         if (error) throw error;
         data ? set.add(key) : set.delete(key);
+        if (kind !== 'outfit' && (likeN > 0 || data)) likeN = Math.max(0, likeN + (data ? 1 : -1));
         showCounts();
         paintH();
       } catch (err) { console.error(err); toast((err && err.message) || 'Das hat nicht geklappt.'); }
       hb.disabled = false;
     };
     wrap.append(img, hb);
+    return (n) => { likeN = n; paintH(); };
   }
 
   // Ansicht eines fremden öffentlichen Inhalts mitschreiben (Grundlage für den Feed); stört nie die Anzeige
@@ -1835,13 +1838,13 @@ const Profile = (() => {
       const sub = subLine('span', 'muted small', [[rec.size, true], [rec.cond]]);
       if (sub) meta.append(sub);
       if (rec.vis === 'sale') meta.append(el('b', 'feed-price', rec.price != null ? money(rec.price) : 'Zum Verkauf'));
-      if (rec.username && rec.id) likesFor(rec.username + '/' + rec.id, (n) => meta.append(likeBadge(n)));
     } else {
       meta.append(rec.name ? raw(el('b', null, rec.name)) : el('b', null, 'Outfit'));
     }
     if (opts.owner === false) c.append(img, meta); else c.append(owner, img, meta);
     const me3 = Cloud.user();
-    if (!me3 || me3.name !== rec.username) withHeart(c, kind === 'items' ? 'item' : 'outfit', rec.username, rec.id);
+    const setN = !me3 || me3.name !== rec.username ? withHeart(c, kind === 'items' ? 'item' : 'outfit', rec.username, rec.id) : null;
+    if (kind === 'items' && rec.username && rec.id) likesFor(rec.username + '/' + rec.id, (n) => (setN ? setN(n) : meta.append(likeBadge(n))));
     return c;
   }
   async function showFeed(list, grid, kind) {

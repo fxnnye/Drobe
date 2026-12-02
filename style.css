@@ -1833,3 +1833,5 @@ body:not(.guest) .web-lang { display: none; }
 .item-stats { margin: 8px 0 0; display: grid; gap: 2px; }
 .item-stats p { margin: 0; font-size: 14px; }
 .feed-card .meta .feed-likes { display: block; margin-top: 4px; font-size: 13px; color: var(--muted, #666); }
+.heart-btn.has-n { width: auto; min-width: 36px; padding: 0 11px 0 9px; gap: 5px; border-radius: 18px; font: inherit; font-size: 14px; font-weight: 600; }
+.heart-btn .heart-n { line-height: 1; }
