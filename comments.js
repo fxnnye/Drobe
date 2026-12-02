@@ -196,10 +196,10 @@ function itemStatsBox(owner, id, own) {
   const box = document.createElement('div');
   box.className = 'item-stats';
   box.hidden = true;
-  const likes = document.createElement('p'), views = document.createElement('p'), hint = document.createElement('p');
-  likes.className = 'item-likes'; views.className = 'item-views'; hint.className = 'muted small'; hint.textContent = 'Nur du siehst die Aufrufe.';
-  likes.hidden = views.hidden = hint.hidden = true;
-  box.append(likes, views, hint);
+  const likes = document.createElement('p'), views = document.createElement('p');
+  likes.className = 'item-likes'; views.className = 'item-views';
+  likes.hidden = views.hidden = true;
+  box.append(likes, views);
   // Zeichen und Text getrennt, damit der Text für sich übersetzt werden kann
   const SVG = {
     heart: '<path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8 3.4 5 6.5 5c2 0 3.5 1.1 4.5 2.6h2C14 6.1 15.5 5 17.5 5c3.1 0 5 3 3.8 6.3-1.8 4.6-9.3 9.2-9.3 9.2z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
@@ -220,7 +220,7 @@ function itemStatsBox(owner, id, own) {
     Cloud.client().rpc('item_views', { p_id: id }).then((r) => {
       if (r.error || r.data == null) return;
       views.replaceChildren(icon('eye'), label(viewLabel(Number(r.data))));
-      views.hidden = hint.hidden = false;
+      views.hidden = false;
       box.hidden = false;
     }, () => {});
   }
