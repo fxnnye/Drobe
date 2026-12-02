@@ -2033,6 +2033,90 @@ test('Migration 0068: Likes ohne Namen für alle, Aufrufe nur für den Besitzer,
   ok(/revoke all on public\.item_view_totals from anon, authenticated/.test(sql), 'Zähler offen lesbar');
 });
 
+/* ---------- Outfits bewerten (Nice / Trash) ---------- */
+group('Outfit bewerten');
+// Gespielter Server wie Migration 0069: eine Stimme pro Person, nicht beim eigenen Outfit
+function voteServer(start = { up: 0, down: 0, mine: 0 }, opts = {}) {
+  const st = { ...start }, calls = [];
+  const sb = { rpc: async (name, args) => {
+    calls.push([name, args]);
+    if (opts.fail) return { data: null, error: { message: 'function does not exist' } };
+    if (name === 'outfit_votes') return { data: { ...st }, error: null };
+    if (name === 'vote_outfit') {
+      if (opts.own) return { data: null, error: { message: 'Das eigene Outfit kannst du nicht bewerten.' } };
+      if (st.mine === 1) st.up--; if (st.mine === -1) st.down--;
+      st.mine = args.p_vote; if (st.mine === 1) st.up++; if (st.mine === -1) st.down++;
+      return { data: { ...st }, error: null };
+    }
+    return { data: null, error: null };
+  } };
+  return { sb, calls, st };
+}
+test('Temperatur: jede Stimme zählt 10 Grad', () => eq([W('outfitTemp')(0, 0), W('outfitTemp')(3, 1), W('outfitTemp')(1, 4)], [0, 20, -30]));
+test('Nice und Trash: Temperatur ändert sich, Stimme ändern und zurücknehmen', async () => {
+  const server = voteServer({ up: 5, down: 1, mine: 0 });
+  await withStats(server, { id: 'me', name: 'ich' }, async () => {
+    const box = W('outfitVoteBox')('mara', 'o1', false), temp = () => box.querySelector('.vote-temp').textContent;
+    ok(await until(() => !box.hidden), 'Bewertung fehlt');
+    eq(temp(), '40°');
+    box.querySelector('.vote-nice').click();
+    ok(await until(() => temp() === '50°'), 'Nice zählt nicht');
+    ok(box.querySelector('.vote-temp').classList.contains('hot'), 'ab 50 Grad nicht hervorgehoben');
+    eq(box.querySelector('.vote-nice').getAttribute('aria-pressed'), 'true');
+    box.querySelector('.vote-trash').click(); // Stimme wechseln: von Nice auf Trash
+    ok(await until(() => temp() === '30°'), 'Wechsel zählt nicht');
+    eq(box.querySelector('.vote-trash').getAttribute('aria-pressed'), 'true');
+    box.querySelector('.vote-trash').click(); // dieselbe Taste noch einmal: zurücknehmen
+    ok(await until(() => temp() === '40°'), 'Zurücknehmen zählt nicht');
+    eq(server.calls.filter(([n]) => n === 'vote_outfit').map(([, a]) => a.p_vote), [1, -1, 0]);
+    eq(server.calls.find(([n]) => n === 'vote_outfit')[1], { p_username: 'mara', p_id: 'o1', p_vote: 1 });
+  });
+});
+test('Negative Temperatur wird gedämpft gezeigt', async () => {
+  await withStats(voteServer({ up: 0, down: 2, mine: 0 }), { id: 'me', name: 'ich' }, async () => {
+    const box = W('outfitVoteBox')('mara', 'o1', false);
+    ok(await until(() => !box.hidden), 'Bewertung fehlt');
+    eq([box.querySelector('.vote-temp').textContent, box.querySelector('.vote-temp').classList.contains('cold')], ['-20°', true]);
+  });
+});
+test('Eigenes Outfit: nur die Temperatur, keine Tasten', async () => {
+  await withStats(voteServer({ up: 2, down: 0, mine: 0 }), { id: 'me', name: 'ich' }, async () => {
+    const box = W('outfitVoteBox')('ich', 'o1', true);
+    ok(await until(() => !box.hidden), 'Temperatur fehlt');
+    eq([box.querySelectorAll('button').length, box.querySelector('.vote-temp').textContent], [0, '20°']);
+  });
+});
+test('Gast sieht die Temperatur, Tippen führt zur Anmeldung ohne Stimme', async () => {
+  const server = voteServer({ up: 1, down: 0, mine: 0 });
+  await withStats(server, null, async (w) => {
+    const C = W('Cloud'), auth = C.showAuth; let asked = 0;
+    C.showAuth = () => { asked++; };
+    try {
+      const box = W('outfitVoteBox')('mara', 'o1', false);
+      ok(await until(() => !box.hidden), 'Temperatur fehlt');
+      eq(box.querySelector('.vote-temp').textContent, '10°');
+      box.querySelector('.vote-nice').click();
+      await new Promise((r) => setTimeout(r, 80));
+      eq([asked, server.calls.some(([n]) => n === 'vote_outfit')], [1, false]);
+    } finally { C.showAuth = auth; }
+  });
+});
+test('Ohne Migration bleibt der Bereich weg', async () => {
+  await withStats(voteServer({ up: 0, down: 0, mine: 0 }, { fail: true }), { id: 'me', name: 'ich' }, async () => {
+    const box = W('outfitVoteBox')('mara', 'o1', false);
+    await new Promise((r) => setTimeout(r, 120));
+    eq(box.hidden, true);
+  });
+});
+test('Migration 0069: eine Stimme pro Person, nicht das eigene Outfit, Namen bleiben geheim', async () => {
+  const sql = await text('supabase/migrations/0069_outfit_voten.sql');
+  ok(/primary key \(user_id, owner_id, outfit_id\)/.test(sql), 'mehrere Stimmen pro Person möglich');
+  ok(/target = me then raise exception/.test(sql), 'eigenes Outfit bewertbar');
+  ok(/revoke all on function public\.vote_outfit\(text, text, int\) from public, anon/.test(sql), 'Gäste dürfen abstimmen');
+  ok(/revoke all on public\.outfit_votes from anon, authenticated/.test(sql), 'Stimmen offen lesbar');
+  ok(!/'user'|username/.test(sql.split('create or replace function public.outfit_votes')[1].split('revoke all')[0].replace(/p_username/g, '').replace(/p\.username/g, '')), 'Stimmen geben Namen preis');
+});
+
 /* ---------- Lauf ---------- */
 (async () => {
   await ready;

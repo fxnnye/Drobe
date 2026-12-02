@@ -330,6 +330,7 @@ const Profile = (() => {
     if (urls[data.path]) { const i = el('img'); i.alt = data.name || 'Outfit'; i.src = urls[data.path]; photo.append(i); }
     const info = el('div', 'outfit-info');
     info.append(data.name ? raw(el('h2', 'item-name', data.name)) : el('h2', 'item-name', 'Outfit'));
+    { const meV = Cloud.user(); info.append(outfitVoteBox(data.username, data.id, !!(data.local || (meV && meV.name === data.username)))); } // Nice oder Trash, darunter die Temperatur
     const owner = el('button', 'seller');
     owner.type = 'button';
     const on = el('span', 'seller-name');

@@ -1842,3 +1842,11 @@ body:not(.guest) .web-lang { display: none; }
 .item-stats p[hidden] { display: none; }
 #ordersList { display: flex; flex-direction: column; gap: 12px; } /* mehr Platz zwischen den Bestellungen */
 dialog.sheet #ordersList .member.order { padding: 14px 16px; }
+
+/* Outfits bewerten: Nice / Trash mit Temperatur */
+.vote-box { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px 0 4px; }
+.vote-btn { flex: 1; max-width: 140px; }
+.vote-btn.on { background: var(--red); color: #fff; }
+.vote-temp { min-width: 64px; text-align: center; font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+.vote-temp.hot { color: var(--red); }
+.vote-temp.cold { color: var(--muted, #666); }
