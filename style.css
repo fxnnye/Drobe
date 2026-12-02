@@ -1117,8 +1117,8 @@ input[type=checkbox], input[type=radio] { margin: 0; }
 @media (max-width: 700px) { .not-feed:not(.guest, .viewing-own) .top h1 { display: none; } } /* am Computer und für Besucher bleibt das Logo oben */
 /* Am Handy bleibt von der Kopfzeile nur der Streifen für die Statusleiste; die untere Leiste gehört zur Kopfzeile und muss bleiben */
 @media (max-width: 700px) {
-  .not-feed:not(.guest, .viewing-own) .top, .viewing-brand:not(.guest) .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
-  .viewing-brand:not(.guest) .top h1 { display: none; } /* Markenseite wie die Suche */
+  .not-feed:not(.guest, .viewing-own) .top, .viewing-brand:not(.guest) .top, .viewing-item:not(.guest) .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
+  .viewing-brand:not(.guest) .top h1, .viewing-item:not(.guest) .top h1 { display: none; } /* Marken- und Teil-Seite wie die Suche: ohne Logo */
 }
 .add-bar { position: relative; display: flex; align-items: center; justify-content: center; min-height: 56px; margin: 0 0 var(--s-4, 16px); }
 .add-bar h2 { margin: 0; font-size: 17px; font-weight: 700; }

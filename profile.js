@@ -1569,6 +1569,7 @@ const Profile = (() => {
     const shrink = was && !viewing ? shrinkOut($('publicView'), prevKey) : null; // Rückbewegung vorbereiten, solange die Seite noch da ist
     body.classList.toggle('viewing-profile', viewing);
     body.classList.toggle('viewing-own', !!mine); // am Handy mit Logo, wie die Teil-Seite aus dem Feed
+    body.classList.toggle('viewing-item', !!itm || !!mine); // Teil-Seite (fremd oder eigen): am Handy ohne Logo
     body.classList.toggle('viewing-brand', !!brand); // sieht am Handy aus wie die Suche (ohne Logo)
     if (brand || prevKey.startsWith('#/m/')) document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === (brand ? 'search' : topTab(state.view)))); // unten gehört die Marke zur Suche
     $('publicView').hidden = !viewing;

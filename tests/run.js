@@ -1537,6 +1537,7 @@ test('Eigenes Teil: am Handy eine Seite wie bei anderen mit „Bearbeiten“ unt
     shut(); // Rest eines früheren Tests
     P.showOwnItem(rec); await wait();
     eq([w.location.hash, d.getElementById('itemDialog').open, d.body.classList.contains('viewing-own')], ['#/t/eigenes1', false, true]);
+    ok(d.body.classList.contains('viewing-item'), 'Teil-Seite ohne viewing-item'); // Klasse, mit der das Logo am Handy verschwindet
     const view = d.getElementById('publicView'), bar = d.getElementById('buyBar');
     eq([view.querySelector('.item-name').textContent, [...view.querySelectorAll('.item-sub span')].map((n) => n.textContent), !!view.querySelector('.pub-back')], ['Jacke', ['Yeezy', 'XL', 'Gut'], true]);
     eq([[...bar.querySelectorAll('.btn')].map((b) => b.textContent), w.getComputedStyle(bar).position], [['Bearbeiten'], 'fixed']);
@@ -1546,7 +1547,7 @@ test('Eigenes Teil: am Handy eine Seite wie bei anderen mit „Bearbeiten“ unt
     eq([d.getElementById('itemDialog').open, d.getElementById('itemDialog').classList.contains('viewing')], [true, false]);
     shut(); await wait();
     w.history.back(); await wait();
-    eq([view.hidden, d.body.classList.contains('viewing-own')], [true, false]);
+    eq([view.hidden, d.body.classList.contains('viewing-own'), d.body.classList.contains('viewing-item')], [true, false, false]);
     frame.style.width = '1000px'; await wait();
     P.showOwnItem(rec); await wait();
     eq([w.location.hash, d.getElementById('itemDialog').open], ['', true]);
