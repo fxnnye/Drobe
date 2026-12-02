@@ -1827,6 +1827,9 @@ body:not(.guest) .web-lang { display: none; }
   /* Beim Schreiben macht die Kaufleiste Platz */
   body.kb-open:has(#publicView:not([hidden]) .item-page[data-buy]) .buy-bar { display: none; }
   #commentMenu { width: 100%; }
+  /* Drei Punkte stehen rechts am Rand der Zeile */
+  .com-main { flex: 1; }
+  .com-more { margin-left: auto; }
 }
 
 /* Likes und Aufrufe */
