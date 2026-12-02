@@ -1712,13 +1712,15 @@ test('Kommentar schreiben: leer geht nicht, Enter sendet, Antworten setzt den Na
     eq([input.value, send.disabled, box.querySelector('.com-empty').hidden], ['', true, true]);
   });
 });
-test('Handy: die drei Punkte stehen rechts am Rand der Kommentar-Zeile', async () => {
+test('Handy: die drei Punkte stehen rechts am Rand, auf Höhe des Profilbilds', async () => {
   const server = commentServer([{ user: 'mara', body: 'schön', can_delete: true }]);
   await withComments(server, ich, async (box) => {
     ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
     const more = box.querySelector('.com-more');
     const a = more.getBoundingClientRect(), r = box.querySelector('.com').getBoundingClientRect();
     ok(a.right > r.right - 12, 'drei Punkte stehen nicht rechts: ' + Math.round(a.right) + ' von ' + Math.round(r.right));
+    const f = box.querySelector('.com-face').getBoundingClientRect();
+    ok(Math.abs((a.top + a.bottom) / 2 - (f.top + f.bottom) / 2) <= 2, 'drei Punkte nicht auf Höhe des Profilbilds: ' + [a.top, a.bottom, f.top, f.bottom].map(Math.round));
   });
 });
 test('Kommentar löschen fragt vorher nach', async () => {
