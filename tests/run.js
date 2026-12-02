@@ -2052,7 +2052,10 @@ function voteServer(start = { up: 0, down: 0, mine: 0 }, opts = {}) {
   } };
   return { sb, calls, st };
 }
-test('Temperatur: jede Stimme zählt 10 Grad', () => eq([W('outfitTemp')(0, 0), W('outfitTemp')(3, 1), W('outfitTemp')(1, 4)], [0, 20, -30]));
+test('Temperatur: erst 10 Grad je Stimme, dann 5, dann 2,5 (wie mydealz schwerer mit der Höhe), Minus gespiegelt', () => {
+  const f = W('outfitTemp');
+  eq([f(0, 0), f(3, 1), f(1, 4), f(10, 0), f(15, 0), f(30, 0), f(34, 0), f(0, 15), f(12, 2)], [0, 20, -30, 100, 125, 200, 210, -125, 100]);
+});
 test('Nice und Trash: Temperatur ändert sich, Stimme ändern und zurücknehmen', async () => {
   const server = voteServer({ up: 5, down: 1, mine: 0 });
   await withStats(server, { id: 'me', name: 'ich' }, async () => {

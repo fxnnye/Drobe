@@ -228,10 +228,15 @@ function itemStatsBox(owner, id, own) {
 }
 
 /* ---------- Outfits bewerten: Nice oder Trash, daraus eine Temperatur wie bei mydealz (Server: Migration 0069) ----------
-   Jede Stimme zählt 10 Grad (Nice +10, Trash −10). Alle sehen die Temperatur, nie wer wie gestimmt hat.
+   Nice hebt die Temperatur, Trash senkt sie (siehe outfitTemp). Alle sehen die Temperatur, nie wer wie gestimmt hat.
    Beim eigenen Outfit gibt es nur die Anzeige. Fehlt die Migration oder ist man offline, bleibt der Bereich weg. */
-const VOTE_DEGREES = 10;
-const outfitTemp = (up, down) => (Number(up) - Number(down)) * VOTE_DEGREES;
+// Wie bei mydealz wird es mit steigender Temperatur schwerer: die ersten 10 Stimmen zählen je 10 Grad, die nächsten 20 je 5, danach je 2,5.
+// Minus spiegelt das. (Die genaue Formel von mydealz ist nicht öffentlich; das ist eine Annäherung.)
+function outfitTemp(up, down) {
+  const n = Number(up) - Number(down), m = Math.abs(n);
+  const deg = 10 * Math.min(m, 10) + 5 * Math.min(Math.max(m - 10, 0), 20) + 2.5 * Math.max(m - 30, 0);
+  return Math.round(n < 0 ? -deg : deg);
+}
 function outfitVoteBox(owner, id, own) {
   const box = document.createElement('div');
   box.className = 'vote-box';
