@@ -1712,6 +1712,15 @@ test('Kommentar schreiben: leer geht nicht, Enter sendet, Antworten setzt den Na
     eq([input.value, send.disabled, box.querySelector('.com-empty').hidden], ['', true, true]);
   });
 });
+test('Handy: die drei Punkte stehen rechts am Rand der Kommentar-Zeile', async () => {
+  const server = commentServer([{ user: 'mara', body: 'schön', can_delete: true }]);
+  await withComments(server, ich, async (box) => {
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    const more = box.querySelector('.com-more');
+    const a = more.getBoundingClientRect(), r = box.querySelector('.com').getBoundingClientRect();
+    ok(a.right > r.right - 12, 'drei Punkte stehen nicht rechts: ' + Math.round(a.right) + ' von ' + Math.round(r.right));
+  });
+});
 test('Kommentar löschen fragt vorher nach', async () => {
   const server = commentServer([{ user: 'ich', body: 'weg damit', mine: true, can_delete: true }]);
   await withComments(server, ich, async (box, d) => {
