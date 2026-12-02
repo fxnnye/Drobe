@@ -269,7 +269,6 @@ Object.assign(I18N.en, {
     'Einheitsgröße': 'One size', 'Kleidung': 'Clothing',
     'Teilen': 'Share', 'Mehr': 'More', 'Kommentar': 'Comment',
     'Noch keine Kommentare.': 'No comments yet.', 'Kommentar schreiben …': 'Write a comment …', 'Antworten': 'Reply', 'Anmelden, um zu kommentieren': 'Sign in to comment', 'Kommentar löschen?': 'Delete comment?', 'gerade eben': 'just now', 'Bitte schreib etwas.': 'Please write something.', 'Höchstens 500 Zeichen.': 'At most 500 characters.', 'Das waren viele Kommentare. Bitte warte kurz.': 'That was a lot of comments. Please wait a moment.', 'Diesen Kommentar gibt es nicht mehr.': 'This comment no longer exists.', 'Kommentare': 'Comments',
-    'Das Abstimmen hat nicht geklappt.': 'Voting did not work.', 'Das eigene Outfit kannst du nicht bewerten.': 'You can’t rate your own outfit.',
     '1 Person hat es gemerkt': '1 person saved this', '1 Aufruf': '1 view',
 });
 // Sätze mit Zahlen oder Namen: [Muster, Ersatz]
