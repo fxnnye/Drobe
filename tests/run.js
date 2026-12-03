@@ -1347,6 +1347,19 @@ test('Nachrichtenliste: Person links, heute/gestern, Teil rechts, JAWNZ ohne lee
   } finally { C.client = client; C.user = user; d.getElementById('inboxList').replaceChildren(); d.body.classList.toggle('guest', guest); W('showView')(view); }
 });
 
+test('Feed am Handy (angemeldet): die Reiter stehen ganz oben, ohne Lücke darüber', () => {
+  const w = frame.contentWindow, d = w.document, cls = d.body.className, view = W('state.view');
+  try {
+    W('showView')('feed');
+    d.body.classList.remove('guest', 'viewing-profile');
+    const tab = d.querySelector('.feed-top .feed-switch .chip').getBoundingClientRect();
+    eq([Math.round(tab.height), w.getComputedStyle(d.querySelector('main')).paddingTop], [40, '0px']);
+    const y = (e) => { let n = 0; for (; e; e = e.offsetParent) n += e.offsetTop; return n; }; // ohne die Einblend-Bewegung der Seite
+    const head = d.querySelector('.top'), gap = y(d.querySelector('.feed-top .feed-switch .chip')) - (y(head) + head.offsetHeight);
+    ok(Math.abs(gap) <= 1, 'Lücke über den Reitern: ' + Math.round(gap));
+  } finally { W('showView')(view); d.body.className = cls; }
+});
+
 test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕', () => {
   const w = frame.contentWindow, d = w.document;
   const css = (n) => w.getComputedStyle(n);

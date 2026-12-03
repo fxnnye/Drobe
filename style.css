@@ -1873,3 +1873,10 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
   #oldItemTitle, #ordersDialog h2 { margin-top: 0; }
   #oldItemDialog:focus, #ordersDialog:focus { outline: none; } /* ohne ✕ bekommt das Fenster selbst den Fokus: kein blauer Rahmen */
 }
+
+/* Feed am Handy: die Reiter „Für dich / Outfits“ sitzen knapp unter der Statusleiste. Bei hoher Statusleiste (Dynamic Island) rücken sie bis zu 10 px hinein. */
+@media (max-width: 700px) {
+  body:not(.guest, .not-feed, .viewing-profile) main { padding-top: 0; }
+  body:not(.guest, .not-feed, .viewing-profile) .feed-top { margin-top: calc(-1 * clamp(0px, env(safe-area-inset-top, 0px) - 44px, 10px)); margin-bottom: 12px; }
+  body:not(.guest, .not-feed, .viewing-profile) .feed-top #feedSwitch .chip { height: 40px; min-height: 40px; }
+}
