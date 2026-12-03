@@ -1356,6 +1356,17 @@ test('iOS-App: das gewählte Erscheinungsbild geht an die App, damit Uhrzeit und
   } finally { w.webkit = kit; W('applyTheme')(before || 'system'); }
 });
 
+test('Computer: die Reiter sehen aus wie am Handy (Text mit Strich darunter)', async () => {
+  const w = frame.contentWindow, d = w.document, width = frame.style.width;
+  try {
+    frame.style.width = '1100px'; await new Promise((r) => setTimeout(r, 250));
+    for (const q of ['#feedSwitch .chip', '#searchMode .chip', '#legalTabs .chip']) {
+      const c = w.getComputedStyle(d.querySelector(q));
+      eq([q, c.borderTopWidth, c.borderBottomWidth, c.borderTopLeftRadius, c.fontSize], [q, '0px', '2px', '0px', '17px']);
+    }
+  } finally { frame.style.width = width; await new Promise((r) => setTimeout(r, 250)); }
+});
+
 test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕', () => {
   const w = frame.contentWindow, d = w.document;
   const css = (n) => w.getComputedStyle(n);

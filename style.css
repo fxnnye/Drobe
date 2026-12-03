@@ -1873,16 +1873,32 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
   #oldItemDialog:focus, #ordersDialog:focus { outline: none; } /* ohne ✕ bekommt das Fenster selbst den Fokus: kein blauer Rahmen */
 }
 
-/* Handy: Schrift eine Stufe größer */
-@media (max-width: 700px) {
-  #feedSwitch .chip, #msgTabs .msg-tab { font-size: 17px; }
-  .feed-owner { font-size: 14px; }
-  .feed-card .meta .feed-name { font-size: 15px; }
-  .feed-card .meta .sub-line { font-size: 14px; }
-  .feed-card .meta .feed-price { font-size: 16px; }
-  .item-info .item-sub { font-size: 16px; }
-  .item-info .seller-name b { font-size: 17px; }
-  .item-info .seller .seller-rating { font-size: 15px; }
-  .item-info .item-fact { font-size: 16px; padding: 14px 0; }
-  .item-info .item-note h3, .item-info .item-note p, .item-info .comments h3 { font-size: 16px; }
+/* Schrift eine Stufe größer, am Handy und am Computer */
+#feedSwitch .chip, #msgTabs .msg-tab { font-size: 17px; }
+.feed-owner { font-size: 14px; }
+.feed-card .meta .feed-name { font-size: 15px; }
+.feed-card .meta .sub-line { font-size: 14px; }
+.feed-card .meta .feed-price { font-size: 16px; }
+.item-info .item-sub { font-size: 16px; }
+.item-info .seller-name b { font-size: 17px; }
+.item-info .seller .seller-rating { font-size: 15px; }
+.item-info .item-fact { font-size: 16px; padding: 14px 0; }
+.item-info .item-note h3, .item-info .item-note p, .item-info .comments h3 { font-size: 16px; }
+
+/* Computer: Reiter sehen aus wie am Handy bei „Für dich / Outfits“: Text mit Strich darunter */
+@media (min-width: 701px) {
+  #feedSwitch, #legalTabs, #searchMode, .it-tabs { gap: 0; }
+  .feed-top { align-items: center; max-width: 790px; border-bottom: 1px solid var(--gray-hover); }
+  .feed-top #feedSwitch { flex: 1 1 auto; max-width: none; margin-bottom: -1px; }
+  #view-search .member-results:has(.grid) { max-width: none; } /* Teile in der Suche so breit wie im Feed */
+  #legalTabs { clear: both; flex-wrap: nowrap; border-bottom: 1px solid var(--gray-hover); }
+  #view-search #searchMode { flex-wrap: nowrap; max-width: 790px; border-bottom: 1px solid var(--gray-hover); }
+  #feedSwitch .chip, #legalTabs .chip, #view-search #searchMode .chip { flex: 1 1 0; min-width: 0; height: var(--h-ctrl); min-height: var(--h-ctrl); padding: 0 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-size: 17px; font-weight: 700; }
+  #legalTabs .chip, #view-search #searchMode .chip { margin-bottom: -1px; }
+  #feedSwitch .chip.active, #legalTabs .chip.active, #view-search #searchMode .chip.active { background: none; color: var(--text); border-bottom-color: var(--text); }
+  #feedSwitch .chip:hover, #legalTabs .chip:hover, #view-search #searchMode .chip:hover { background: none; color: var(--text); }
+  .subtab, .msg-tab { font-size: 17px; font-weight: 700; }
+  .it-tabs { padding: 0; background: none; border-radius: 0; border-bottom: 1px solid var(--gray-hover); }
+  .it-tab { min-height: 44px; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); font-size: 15px; }
+  .it-tab.active { background: none; box-shadow: none; color: var(--text); border-bottom-color: var(--text); }
 }
