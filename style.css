@@ -1871,4 +1871,5 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
 @media (max-width: 700px) {
   #oldItemDialog .dlg-x, #ordersDialog .dlg-x { display: none; }
   #oldItemTitle, #ordersDialog h2 { margin-top: 0; }
+  #oldItemDialog:focus, #ordersDialog:focus { outline: none; } /* ohne ✕ bekommt das Fenster selbst den Fokus: kein blauer Rahmen */
 }
