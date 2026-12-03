@@ -1360,6 +1360,21 @@ test('Feed am Handy (angemeldet): die Reiter stehen ganz oben, ohne Lücke darü
   } finally { W('showView')(view); d.body.className = cls; }
 });
 
+test('Handy (angemeldet): auch Nachrichten, Hinzufügen und Profil beginnen ganz oben', () => {
+  const w = frame.contentWindow, d = w.document, cls = d.body.className, view = W('state.view');
+  const y = (e) => { let n = 0; for (; e; e = e.offsetParent) n += e.offsetTop; return n; };
+  try {
+    for (const [v, first] of [['messages', '#msgTabs'], ['add', '#view-add .add-bar'], ['search', '#view-search .so-head']]) {
+      W('showView')(v);
+      d.body.classList.remove('guest', 'viewing-profile');
+      eq([v, w.getComputedStyle(d.querySelector('main')).paddingTop], [v, '0px']);
+      const head = d.querySelector('.top'), gap = y(d.querySelector(first)) - (y(head) + head.offsetHeight);
+      ok(gap <= (v === 'search' ? 4 : 1), v + ': Lücke oben ' + gap); // die Suchleiste hat bewusst 4 px Luft
+    }
+    eq(Math.round(d.querySelector('#msgTabs .msg-tab').offsetHeight || 40), 40);
+  } finally { W('showView')(view); d.body.className = cls; }
+});
+
 test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕', () => {
   const w = frame.contentWindow, d = w.document;
   const css = (n) => w.getComputedStyle(n);

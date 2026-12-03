@@ -1874,9 +1874,21 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
   #oldItemDialog:focus, #ordersDialog:focus { outline: none; } /* ohne ✕ bekommt das Fenster selbst den Fokus: kein blauer Rahmen */
 }
 
-/* Feed am Handy: die Reiter „Für dich / Outfits“ sitzen knapp unter der Statusleiste. Bei hoher Statusleiste (Dynamic Island) rücken sie bis zu 10 px hinein. */
+/* Handy, ohne Kopfzeile: alle Seiten beginnen knapp unter der Statusleiste. Reiterzeilen sind 40 px hoch.
+   Bei hoher Statusleiste (Dynamic Island) ist der Streifen dafür bis zu 8 px schmaler (--lift). Nicht die Inhalte
+   hineinschieben: der Streifen deckt sie sonst oben ab. */
 @media (max-width: 700px) {
-  body:not(.guest, .not-feed, .viewing-profile) main { padding-top: 0; }
-  body:not(.guest, .not-feed, .viewing-profile) .feed-top { margin-top: calc(-1 * clamp(0px, env(safe-area-inset-top, 0px) - 44px, 10px)); margin-bottom: 12px; }
+  :root { --lift: clamp(0px, env(safe-area-inset-top, 0px) - 44px, 8px); }
+  body:not(.guest, .viewing-own, .viewing-item):is(.not-feed, :not(.viewing-profile)) .top { padding-top: calc(env(safe-area-inset-top, 0px) - var(--lift)); }
+  body:not(.guest, .viewing-own, .viewing-item):is(.not-feed, :not(.viewing-profile)) main { padding-top: 0; }
+  body:not(.guest, .not-feed, .viewing-profile) .feed-top { margin-bottom: 12px; }
   body:not(.guest, .not-feed, .viewing-profile) .feed-top #feedSwitch .chip { height: 40px; min-height: 40px; }
+  body:not(.guest) #msgTabs .msg-tab { height: 40px; padding-top: 0; padding-bottom: 0; }
+  body:not(.guest) #msgTabs .msg-orders { width: 40px; height: 40px; min-height: 40px; margin-bottom: 0; }
+  body:not(.guest) #view-add .add-bar { min-height: 40px; }
+  body:not(.guest) #view-add .add-close { bottom: -2px; }
+  body:not(.guest) #view-search .so-head { margin-top: 4px; }
+  body:not(.guest) #meBar .me-head, body:not(.guest).not-feed:not(.viewing-own, .viewing-item) #publicView .me-head { padding-top: 2px; }
+  body:not(.guest).not-feed:not(.viewing-own, .viewing-item) #publicView { padding-top: 0; }
+  body:not(.guest) #threadPane .thread-head { padding-top: 0; }
 }
