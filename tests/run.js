@@ -2050,7 +2050,7 @@ test('Fremdes Teil: Kaufen nur bei „Zum Verkauf“, sonst nur eine Nachricht z
   }
 });
 
-test('Bewertungen am Handy wie Kommentare (Profilbild, Name, Sterne), am Computer wie bisher', async () => {
+test('Bewertungen wie Kommentare (Profilbild, Name, Sterne), am Handy und am Computer', async () => {
   const d = frame.contentDocument, w = frame.contentWindow, C = W('Cloud'), client = C.client, current = C.user, width = frame.style.width;
   const chain = () => new Proxy(function () {}, { get: (t, k) => (k === 'then' ? (res) => res({ data: null, error: null }) : chain()), apply: () => chain() });
   const sb = {
@@ -2077,7 +2077,7 @@ test('Bewertungen am Handy wie Kommentare (Profilbild, Name, Sterne), am Compute
       [true, 'mara', '★★★★☆', 'alles super']);
     dialog.close();
     const desk = await open('1100px');
-    eq([!!desk.querySelector('.avatar'), desk.querySelector('.rev-text').textContent], [false, 'alles super']);
+    eq([!!desk.querySelector('.com-face .avatar'), desk.querySelector('.com-user').textContent, desk.querySelector('.rev-body').textContent], [true, 'mara', 'alles super']);
   } finally { dialog.close(); frame.style.width = width; C.client = client; C.user = current; w.location.hash = ''; await until(() => d.getElementById('publicView').hidden); }
 });
 

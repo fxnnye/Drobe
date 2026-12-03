@@ -1272,7 +1272,6 @@ html, body, input, textarea, select { touch-action: pan-x pan-y; }
 .rev-list { max-height: 50vh; max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 12px; }
 .rev-item { padding: 12px 0; border-bottom: 1px solid var(--gray-hover); }
 .rev-stars { letter-spacing: 2px; }
-.rev-text { margin: 4px 0 0; overflow-wrap: anywhere; }
 .rev-item.com .com-main { padding-right: 0; } /* ohne drei Punkte */
 .rev-item.com .com-meta { margin-top: var(--s-1); }
 .rev-item.com .com-user + * { margin-left: var(--s-1); }
