@@ -1367,6 +1367,18 @@ test('Computer: die Reiter sehen aus wie am Handy (Text mit Strich darunter)', a
   } finally { frame.style.width = width; await new Promise((r) => setTimeout(r, 250)); }
 });
 
+test('Computer: die Kategorien im Schrank verteilen sich gleichmäßig über die Breite', async () => {
+  const w = frame.contentWindow, d = w.document, width = frame.style.width, view = W('state.view'), cls = d.body.className;
+  try {
+    frame.style.width = '1100px'; d.body.classList.remove('guest'); W('showView')('closet'); W('renderCloset')(); await new Promise((r) => setTimeout(r, 700));
+    const box = d.getElementById('closetFilter'), chips = [...box.querySelectorAll(':scope > .chip')];
+    ok(chips.length >= 4, 'Kategorien fehlen');
+    const widths = chips.map((c) => c.offsetWidth), last = chips.at(-1);
+    ok(Math.max(...widths) - Math.min(...widths) <= 1, 'ungleich breit: ' + widths.join(' '));
+    ok(Math.abs(last.offsetLeft + last.offsetWidth - chips[0].offsetLeft - box.offsetWidth) <= 2, 'Breite nicht ausgefüllt');
+  } finally { frame.style.width = width; W('showView')(view); d.body.className = cls; await new Promise((r) => setTimeout(r, 250)); }
+});
+
 test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕', () => {
   const w = frame.contentWindow, d = w.document;
   const css = (n) => w.getComputedStyle(n);

@@ -1902,3 +1902,11 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
   .it-tab { min-height: 44px; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); font-size: 15px; }
   .it-tab.active { background: none; box-shadow: none; color: var(--text); border-bottom-color: var(--text); }
 }
+
+/* Computer: die Kategorien im Schrank verteilen sich gleichmäßig über die Breite der Reiter darüber */
+@media (min-width: 701px) {
+  #view-closet .filter-row { max-width: 760px; }
+  #publicView .filter-row { max-width: 790px; }
+  #closetFilter, #pubFilter { flex-wrap: nowrap; }
+  #closetFilter > .chip, #pubFilter > .chip { flex: 1 1 0; width: auto; min-width: 0; }
+}
