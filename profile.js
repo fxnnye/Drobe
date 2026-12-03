@@ -725,7 +725,7 @@ const Profile = (() => {
     if (x.comment) row.append(el('p', 'rev-text', x.comment));
     return row;
   }
-  // Handy: wie ein Kommentar, mit Profilbild, Name und Text, darunter Sterne und Datum
+  // Handy: wie ein Kommentar, mit Profilbild; oben Name und Sterne, darunter der Text und das Datum
   function reviewRow(x, d) {
     const raw = (node) => { node.setAttribute('data-no-i18n', ''); return node; };
     const open = () => { d.close(); location.hash = '#/u/' + x.from; };
@@ -735,14 +735,15 @@ const Profile = (() => {
     face.setAttribute('aria-label', x.from);
     face.append(avatarFor(x.from));
     const main = el('div', 'com-main');
-    const text = el('p', 'com-text');
-    text.append(raw(button('com-user', x.from)));
-    if (x.comment) text.append(' ', raw(el('span', null, x.comment)));
-    const meta = el('div', 'com-meta');
+    const head = el('p', 'com-text');
     const rating = el('span', 'rev-stars', stars(x.rating));
     rating.setAttribute('aria-label', x.rating + ' von 5 Sternen');
-    meta.append(rating, el('span', 'muted', reviewDate(x)));
-    main.append(text, meta);
+    head.append(raw(button('com-user', x.from)), ' ', rating);
+    main.append(head);
+    if (x.comment) main.append(raw(el('p', 'com-text rev-body', x.comment)));
+    const meta = el('div', 'com-meta');
+    meta.append(el('span', 'muted', reviewDate(x)));
+    main.append(meta);
     row.append(face, main);
     return row;
   }

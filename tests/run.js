@@ -1967,8 +1967,8 @@ test('Bewertungen am Handy wie Kommentare (Profilbild, Name, Sterne), am Compute
     w.location.hash = '#/u/revi';
     ok(await until(() => d.querySelectorAll('#publicView .me-social button').length === 3), 'Profil fehlt');
     const phone = await open('390px');
-    eq([!!phone.querySelector('.com-face .avatar'), phone.querySelector('.com-user').textContent, phone.querySelector('.com-text').textContent, phone.querySelector('.com-meta .rev-stars').textContent],
-      [true, 'mara', 'mara alles super', '★★★★☆']);
+    eq([!!phone.querySelector('.com-face .avatar'), phone.querySelector('.com-user').textContent, phone.querySelector('.com-text .rev-stars').textContent, phone.querySelector('.rev-body').textContent],
+      [true, 'mara', '★★★★☆', 'alles super']);
     dialog.close();
     const desk = await open('1100px');
     eq([!!desk.querySelector('.avatar'), desk.querySelector('.rev-text').textContent], [false, 'alles super']);
