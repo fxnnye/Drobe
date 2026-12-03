@@ -1379,6 +1379,19 @@ test('Computer: die Kategorien im Schrank verteilen sich gleichmäßig über die
   } finally { frame.style.width = width; W('showView')(view); d.body.className = cls; await new Promise((r) => setTimeout(r, 250)); }
 });
 
+test('Computer: Unterkategorien schließen sich an ihrem Platz neben der Hauptkategorie', async () => {
+  const w = frame.contentWindow, d = w.document, width = frame.style.width, view = W('state.view'), cls = d.body.className, st = W('state'), filter = st.closetFilter;
+  try {
+    frame.style.width = '1100px'; d.body.classList.remove('guest'); st.closetFilter = 'Alle'; W('showView')('closet'); W('renderCloset')(); await new Promise((r) => setTimeout(r, 300));
+    const box = d.getElementById('closetFilter'), chip = (t) => [...box.querySelectorAll(':scope > .chip')].find((c) => c.textContent === t);
+    chip('Oberteile').click(); await new Promise((r) => setTimeout(r, 500));
+    chip('Alle').click();
+    const old = box.querySelector(':scope > .subchips.leave');
+    ok(old, 'Block verschwindet ohne Übergang');
+    eq(old.previousElementSibling.textContent, 'Oberteile');
+  } finally { st.closetFilter = filter; frame.style.width = width; W('renderCloset')(); W('showView')(view); d.body.className = cls; await new Promise((r) => setTimeout(r, 500)); }
+});
+
 test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕', () => {
   const w = frame.contentWindow, d = w.document;
   const css = (n) => w.getComputedStyle(n);

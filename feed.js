@@ -339,8 +339,8 @@ function renderChips(el, key, onChange) {
   const leave = (chips, group) => {
     if (!oldSub || !oldGroup || oldGroup === group || row) return; // in der einen Zeile würde die Kopie nur eine Lücke lassen
     oldSub.classList.remove('enter'); oldSub.classList.add('leave'); oldSub.setAttribute('inert', ''); oldSub.style.animation = '';
-    if (window.matchMedia('(max-width: 700px)').matches && chips[oldGroup]) chips[oldGroup].after(oldSub); else el.appendChild(oldSub);
-    setTimeout(() => oldSub.remove(), 380);
+    if ((window.matchMedia('(max-width: 700px)').matches || el.closest('.filter-row')) && chips[oldGroup]) chips[oldGroup].after(oldSub); else el.appendChild(oldSub); // schließt dort, wo er stand
+    setTimeout(() => oldSub.remove(), 440);
   };
   el.innerHTML = '';
   const chip = (parent, label, value) => {

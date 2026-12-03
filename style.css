@@ -1910,3 +1910,9 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
   #closetFilter, #pubFilter { flex-wrap: nowrap; }
   #closetFilter > .chip, #pubFilter > .chip { flex: 1 1 0; width: auto; min-width: 0; }
 }
+
+/* Computer: die Unterkategorien schließen sich ruhig an ihrem Platz, die Kategorien daneben wachsen mit (auch die Lücke läuft mit zu) */
+@keyframes subOut-desk { from { max-width: 124px; max-height: var(--sub-to); margin-left: 0; opacity: 1; } 55% { opacity: 0; } to { max-width: 0; max-height: var(--sub-from); margin-left: -8px; opacity: 0; } }
+@media (min-width: 701px) and (prefers-reduced-motion: no-preference) {
+  #closetFilter > .subchips.leave, #pubFilter > .subchips.leave { min-width: 0; animation: subOut-desk .42s cubic-bezier(.45, 0, .25, 1) both; }
+}
