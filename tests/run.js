@@ -1961,6 +1961,17 @@ async function withStats(server, user, fn) {
   const w = frame.contentWindow, C = W('Cloud'), client = C.client, current = C.user;
   try { C.client = () => server.sb; C.user = () => user; await fn(w); } finally { C.client = client; C.user = current; }
 }
+test('Eigenes Teil als Seite: Hinweis „So sehen andere dein Teil“ nur am Computer, nicht am Handy', async () => {
+  const d = frame.contentDocument, w = frame.contentWindow, width = frame.style.width;
+  const hint = d.createElement('p');
+  hint.className = 'pub-banner own-item-hint';
+  d.body.append(hint);
+  try {
+    const shown = async (px) => { frame.style.width = px; await new Promise((r) => setTimeout(r, 150)); return w.getComputedStyle(hint).display !== 'none'; };
+    eq([await shown('390px'), await shown('1100px')], [false, true]);
+    ok(/pub-banner own-item-hint/.test(await (await w.fetch('profile.js')).text()), 'Hinweis ohne Klasse');
+  } finally { frame.style.width = width; hint.remove(); }
+});
 test('Likes-Text: eine Person, viele Personen, Aufrufe', () => {
   eq([W('likeLabel')(1), W('likeLabel')(1234), W('viewLabel')(1), W('viewLabel')(7)], ['1 Person hat es gemerkt', '1.234 Personen haben es gemerkt', '1 Aufruf', '7 Aufrufe']);
 });

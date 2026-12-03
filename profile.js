@@ -519,7 +519,7 @@ const Profile = (() => {
     const own = !!me && me.name === data.username;
     logView('item', data.username, id);
     const askLogin = () => Cloud.showAuth(false);
-    if (own) box.append(el('p', 'pub-banner', 'So sehen andere dein Teil.'));
+    if (own) box.append(el('p', 'pub-banner own-item-hint', 'So sehen andere dein Teil.'));
 
     const page = el('div', 'item-page');
     const photo = el('div', 'item-photo');
