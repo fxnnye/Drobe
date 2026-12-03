@@ -1347,16 +1347,16 @@ test('Nachrichtenliste: Person links, heute/gestern, Teil rechts, JAWNZ ohne lee
   } finally { C.client = client; C.user = user; d.getElementById('inboxList').replaceChildren(); d.body.classList.toggle('guest', guest); W('showView')(view); }
 });
 
-test('Feed am Handy (angemeldet): die Reiter stehen ganz oben, ohne Lücke darüber', () => {
+test('Feed am Handy (angemeldet): die Reiter stehen oben, mit nur wenig Luft darüber', () => {
   const w = frame.contentWindow, d = w.document, cls = d.body.className, view = W('state.view');
   try {
     W('showView')('feed');
     d.body.classList.remove('guest', 'viewing-profile');
     const tab = d.querySelector('.feed-top .feed-switch .chip').getBoundingClientRect();
-    eq([Math.round(tab.height), w.getComputedStyle(d.querySelector('main')).paddingTop], [40, '0px']);
+    eq([Math.round(tab.height), w.getComputedStyle(d.querySelector('main')).paddingTop], [40, '4px']);
     const y = (e) => { let n = 0; for (; e; e = e.offsetParent) n += e.offsetTop; return n; }; // ohne die Einblend-Bewegung der Seite
     const head = d.querySelector('.top'), gap = y(d.querySelector('.feed-top .feed-switch .chip')) - (y(head) + head.offsetHeight);
-    ok(Math.abs(gap) <= 1, 'Lücke über den Reitern: ' + Math.round(gap));
+    ok(gap >= 3 && gap <= 5, 'Luft über den Reitern: ' + Math.round(gap));
   } finally { W('showView')(view); d.body.className = cls; }
 });
 
@@ -1367,9 +1367,9 @@ test('Handy (angemeldet): auch Nachrichten, Hinzufügen und Profil beginnen ganz
     for (const [v, first] of [['messages', '#msgTabs'], ['add', '#view-add .add-bar'], ['search', '#view-search .so-head']]) {
       W('showView')(v);
       d.body.classList.remove('guest', 'viewing-profile');
-      eq([v, w.getComputedStyle(d.querySelector('main')).paddingTop], [v, '0px']);
+      eq([v, w.getComputedStyle(d.querySelector('main')).paddingTop], [v, '4px']);
       const head = d.querySelector('.top'), gap = y(d.querySelector(first)) - (y(head) + head.offsetHeight);
-      ok(gap <= (v === 'search' ? 4 : 1), v + ': Lücke oben ' + gap); // die Suchleiste hat bewusst 4 px Luft
+      ok(gap <= (v === 'search' ? 8 : 5), v + ': Lücke oben ' + gap); // die Suchleiste hat bewusst 4 px mehr Luft
     }
     eq(Math.round(d.querySelector('#msgTabs .msg-tab').offsetHeight || 40), 40);
   } finally { W('showView')(view); d.body.className = cls; }
