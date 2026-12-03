@@ -164,6 +164,8 @@ function applyTheme(mode) {
   document.querySelectorAll('#themeChips .chip').forEach((c) => c.classList.toggle('active', c.dataset.theme === (mode === 'light' || mode === 'dark' ? mode : 'system')));
   const dark = mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.querySelector('meta[name=theme-color]').content = dark ? '#121212' : '#ffffff';
+  // iOS-App: Uhrzeit und Akku müssen zur Farbe der App passen, nicht zum Dunkelmodus des iPhones (sonst legt iOS oben einen dunklen Verlauf darüber)
+  try { window.webkit.messageHandlers.jawnzPush.postMessage({ cmd: 'theme', mode: root.dataset.theme || '' }); } catch (e) { /* nur in der iOS-App */ }
 }
 let themeMode = 'system';
 try { themeMode = localStorage.getItem('jawnz-theme') || 'system'; } catch (e) { /* ohne Speicher: automatisch */ }

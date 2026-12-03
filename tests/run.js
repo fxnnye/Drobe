@@ -961,7 +961,7 @@ test('Ausgangsfotos (…-src) und private Bilder sind für Fremde nicht sichtbar
   const names = (await r.json()).map((o) => o.name);
   ok(names.every((n) => !n.endsWith('-src')), 'Ausgangsfoto sichtbar: ' + names.find((n) => n.endsWith('-src')));
   const publicIds = new Set((await rpc('public_profile', { p_username: feed[0].username })).body.items.map((i) => 'items-' + i.id));
-  const extra = names.filter((n) => n.startsWith('items-') && !publicIds.has(n.replace(/-t$/, ''))); // Vorschau (…-t) eines öffentlichen Teils ist erlaubt
+  const extra = names.filter((n) => n.startsWith('items-') && !publicIds.has(n.replace(/-(t|p[1-7])$/, ''))); // Vorschau (…-t) und weitere Fotos (…-p1 bis -p7) eines öffentlichen Teils sind erlaubt
   eq(extra, [], 'Bilder nicht-öffentlicher Teile sichtbar');
 });
 test('Hochladen ohne Anmeldung ist gesperrt', async () => {
@@ -1347,32 +1347,13 @@ test('Nachrichtenliste: Person links, heute/gestern, Teil rechts, JAWNZ ohne lee
   } finally { C.client = client; C.user = user; d.getElementById('inboxList').replaceChildren(); d.body.classList.toggle('guest', guest); W('showView')(view); }
 });
 
-test('Feed am Handy (angemeldet): die Reiter stehen ganz oben, ohne Lücke darüber', () => {
-  const w = frame.contentWindow, d = w.document, cls = d.body.className, view = W('state.view');
+test('iOS-App: das gewählte Erscheinungsbild geht an die App, damit Uhrzeit und Akku dazu passen', () => {
+  const w = frame.contentWindow, root = w.document.documentElement, before = root.dataset.theme, kit = w.webkit, sent = [];
   try {
-    W('showView')('feed');
-    d.body.classList.remove('guest', 'viewing-profile');
-    const tab = d.querySelector('.feed-top .feed-switch .chip').getBoundingClientRect();
-    eq([Math.round(tab.height), w.getComputedStyle(d.querySelector('main')).paddingTop], [40, '0px']);
-    const y = (e) => { let n = 0; for (; e; e = e.offsetParent) n += e.offsetTop; return n; }; // ohne die Einblend-Bewegung der Seite
-    const head = d.querySelector('.top'), gap = y(d.querySelector('.feed-top .feed-switch .chip')) - (y(head) + head.offsetHeight);
-    ok(Math.abs(gap) <= 1, 'Lücke über den Reitern: ' + Math.round(gap));
-  } finally { W('showView')(view); d.body.className = cls; }
-});
-
-test('Handy (angemeldet): auch Nachrichten, Hinzufügen und Profil beginnen ganz oben', () => {
-  const w = frame.contentWindow, d = w.document, cls = d.body.className, view = W('state.view');
-  const y = (e) => { let n = 0; for (; e; e = e.offsetParent) n += e.offsetTop; return n; };
-  try {
-    for (const [v, first] of [['messages', '#msgTabs'], ['add', '#view-add .add-bar'], ['search', '#view-search .so-head']]) {
-      W('showView')(v);
-      d.body.classList.remove('guest', 'viewing-profile');
-      eq([v, w.getComputedStyle(d.querySelector('main')).paddingTop], [v, '0px']);
-      const head = d.querySelector('.top'), gap = y(d.querySelector(first)) - (y(head) + head.offsetHeight);
-      ok(gap <= (v === 'search' ? 4 : 1), v + ': Lücke oben ' + gap); // die Suchleiste hat bewusst 4 px Luft
-    }
-    eq(Math.round(d.querySelector('#msgTabs .msg-tab').offsetHeight || 40), 40);
-  } finally { W('showView')(view); d.body.className = cls; }
+    Object.defineProperty(w, 'webkit', { configurable: true, writable: true, value: { messageHandlers: { jawnzPush: { postMessage: (m) => sent.push(m.cmd + ':' + m.mode) } } } });
+    for (const mode of ['light', 'dark', 'system']) W('applyTheme')(mode);
+    eq(sent, ['theme:light', 'theme:dark', 'theme:']);
+  } finally { w.webkit = kit; W('applyTheme')(before || 'system'); }
 });
 
 test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕', () => {

@@ -1874,21 +1874,16 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
   #oldItemDialog:focus, #ordersDialog:focus { outline: none; } /* ohne ✕ bekommt das Fenster selbst den Fokus: kein blauer Rahmen */
 }
 
-/* Handy, ohne Kopfzeile: alle Seiten beginnen knapp unter der Statusleiste. Reiterzeilen sind 40 px hoch.
-   Bei hoher Statusleiste (Dynamic Island) ist der Streifen dafür bis zu 8 px schmaler (--lift). Nicht die Inhalte
-   hineinschieben: der Streifen deckt sie sonst oben ab. */
+/* Handy: Schrift eine Stufe größer */
 @media (max-width: 700px) {
-  :root { --lift: clamp(0px, env(safe-area-inset-top, 0px) - 44px, 8px); }
-  body:not(.guest, .viewing-own, .viewing-item):is(.not-feed, :not(.viewing-profile)) .top { padding-top: calc(env(safe-area-inset-top, 0px) - var(--lift)); }
-  body:not(.guest, .viewing-own, .viewing-item):is(.not-feed, :not(.viewing-profile)) main { padding-top: 0; }
-  body:not(.guest, .not-feed, .viewing-profile) .feed-top { margin-bottom: 12px; }
-  body:not(.guest, .not-feed, .viewing-profile) .feed-top #feedSwitch .chip { height: 40px; min-height: 40px; }
-  body:not(.guest) #msgTabs .msg-tab { height: 40px; padding-top: 0; padding-bottom: 0; }
-  body:not(.guest) #msgTabs .msg-orders { width: 40px; height: 40px; min-height: 40px; margin-bottom: 0; }
-  body:not(.guest) #view-add .add-bar { min-height: 40px; }
-  body:not(.guest) #view-add .add-close { bottom: -2px; }
-  body:not(.guest) #view-search .so-head { margin-top: 4px; }
-  body:not(.guest) #meBar .me-head, body:not(.guest).not-feed:not(.viewing-own, .viewing-item) #publicView .me-head { padding-top: 2px; }
-  body:not(.guest).not-feed:not(.viewing-own, .viewing-item) #publicView { padding-top: 0; }
-  body:not(.guest) #threadPane .thread-head { padding-top: 0; }
+  #feedSwitch .chip, #msgTabs .msg-tab { font-size: 17px; }
+  .feed-owner { font-size: 14px; }
+  .feed-card .meta .feed-name { font-size: 15px; }
+  .feed-card .meta .sub-line { font-size: 14px; }
+  .feed-card .meta .feed-price { font-size: 16px; }
+  .item-info .item-sub { font-size: 16px; }
+  .item-info .seller-name b { font-size: 17px; }
+  .item-info .seller .seller-rating { font-size: 15px; }
+  .item-info .item-fact { font-size: 16px; padding: 14px 0; }
+  .item-info .item-note h3, .item-info .item-note p, .item-info .comments h3 { font-size: 16px; }
 }
