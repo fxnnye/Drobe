@@ -1356,6 +1356,42 @@ test('iOS-App: das gewählte Erscheinungsbild geht an die App, damit Uhrzeit und
   } finally { w.webkit = kit; W('applyTheme')(before || 'system'); }
 });
 
+test('Computer: die Reiter sehen aus wie am Handy (Text mit Strich darunter)', async () => {
+  const w = frame.contentWindow, d = w.document, width = frame.style.width;
+  try {
+    frame.style.width = '1100px'; await new Promise((r) => setTimeout(r, 250));
+    for (const q of ['#feedSwitch .chip', '#searchMode .chip', '#legalTabs .chip']) {
+      const c = w.getComputedStyle(d.querySelector(q));
+      eq([q, c.borderTopWidth, c.borderBottomWidth, c.borderTopLeftRadius, c.fontSize], [q, '0px', '2px', '0px', '17px']);
+    }
+  } finally { frame.style.width = width; await new Promise((r) => setTimeout(r, 250)); }
+});
+
+test('Computer: die Kategorien im Schrank verteilen sich gleichmäßig über die Breite', async () => {
+  const w = frame.contentWindow, d = w.document, width = frame.style.width, view = W('state.view'), cls = d.body.className;
+  try {
+    frame.style.width = '1100px'; d.body.classList.remove('guest'); W('showView')('closet'); W('renderCloset')(); await new Promise((r) => setTimeout(r, 700));
+    const box = d.getElementById('closetFilter'), chips = [...box.querySelectorAll(':scope > .chip')];
+    ok(chips.length >= 4, 'Kategorien fehlen');
+    const widths = chips.map((c) => c.offsetWidth), last = chips.at(-1);
+    ok(Math.max(...widths) - Math.min(...widths) <= 1, 'ungleich breit: ' + widths.join(' '));
+    ok(Math.abs(last.offsetLeft + last.offsetWidth - chips[0].offsetLeft - box.offsetWidth) <= 2, 'Breite nicht ausgefüllt');
+  } finally { frame.style.width = width; W('showView')(view); d.body.className = cls; await new Promise((r) => setTimeout(r, 250)); }
+});
+
+test('Computer: Unterkategorien schließen sich an ihrem Platz neben der Hauptkategorie', async () => {
+  const w = frame.contentWindow, d = w.document, width = frame.style.width, view = W('state.view'), cls = d.body.className, st = W('state'), filter = st.closetFilter;
+  try {
+    frame.style.width = '1100px'; d.body.classList.remove('guest'); st.closetFilter = 'Alle'; W('showView')('closet'); W('renderCloset')(); await new Promise((r) => setTimeout(r, 300));
+    const box = d.getElementById('closetFilter'), chip = (t) => [...box.querySelectorAll(':scope > .chip')].find((c) => c.textContent === t);
+    chip('Oberteile').click(); await new Promise((r) => setTimeout(r, 500));
+    chip('Alle').click();
+    const old = box.querySelector(':scope > .subchips.leave');
+    ok(old, 'Block verschwindet ohne Übergang');
+    eq(old.previousElementSibling.textContent, 'Oberteile');
+  } finally { st.closetFilter = filter; frame.style.width = width; W('renderCloset')(); W('showView')(view); d.body.className = cls; await new Promise((r) => setTimeout(r, 500)); }
+});
+
 test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕', () => {
   const w = frame.contentWindow, d = w.document;
   const css = (n) => w.getComputedStyle(n);
