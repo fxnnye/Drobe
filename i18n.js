@@ -49,7 +49,7 @@ const I18N = {
     'Lade …': 'Loading …', 'Teil hinzugefügt': 'Item added', 'Entfernt': 'Removed', 'Anfrage gesendet': 'Request sent', 'Gesendet': 'Sent',
     'Als Flex der Woche gesetzt': 'Set as Flex of the Week', 'Das hat nicht geklappt': 'That did not work', 'Keine Verbindung': 'No connection',
     'Der Feed ist gerade nicht verfügbar': 'The feed is not available right now', 'Bitte versuche es gleich noch einmal.': 'Please try again in a moment.',
-    'Noch nichts gemerkt': 'Nothing saved yet', 'Noch keine Outfits von anderen': 'No outfits from others yet', 'Noch keine Teile von anderen': 'No items from others yet',
+    'Noch nichts gemerkt': 'Nothing saved yet', 'Noch keine Outfits von anderen': 'No outfits from others yet', 'Noch keine Teile von anderen': 'No items from others yet', 'Nur Kaufen': 'For sale', 'Filter': 'Filter', 'Filter: Nur Kaufen': 'Filter: For sale', 'Öffentlich und zum Kaufen': 'Public and for sale', 'Nur Teile, die zum Verkauf stehen': 'Only items listed for sale', 'Gerade nichts zu kaufen': 'Nothing for sale right now', 'Sobald jemand ein Teil zum Verkauf stellt, erscheint es hier.': 'As soon as someone lists an item for sale, it shows up here.', 'Alle Teile zeigen': 'Show all items', 'Alle Teile': 'All items',
     'Eigenes Teil hinzufügen': 'Add your own item', 'Als Flex entfernen': 'Remove from Flex',
     // Anmelden und Willkommen
     'Wir haben dir einen Code per Mail geschickt. Trag ihn hier ein.': 'We sent you a code by email. Enter it here.',

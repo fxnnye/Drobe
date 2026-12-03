@@ -197,7 +197,7 @@ function renderMeHead() {
 }
 
 /* ---------- Feed: öffentliche Teile oder Outfits anderer, neueste zuerst ---------- */
-const feed = { kind: 'items', ranked: false, before: null, loading: false, seen: new Set(), stageChecked: false };
+const feed = { kind: 'items', saleOnly: false, ranked: false, before: null, loading: false, seen: new Set(), stageChecked: false };
 async function loadFeed(reset) {
   if (feed.loading) return;
   const grid = $('feedGrid'), empty = $('feedEmpty'), more = $('feedMore'), retry = $('feedRetry');
@@ -213,20 +213,27 @@ async function loadFeed(reset) {
       paintFeedKind();
     }
   }
-  const kind = feed.kind;
+  const kind = feed.kind, saleOnly = feed.saleOnly && isItemKind(kind);
+  const stale = () => kind !== feed.kind || saleOnly !== (feed.saleOnly && isItemKind(feed.kind));
   const done = skeletons(grid, reset ? 8 : 4);
   try {
-    const list = await Profile.feed(kind, feed.before, feed.color);
-    if (kind !== feed.kind) return; // inzwischen umgeschaltet
+    let list, before = feed.before, pages = 0;
+    const fresh = [];
+    do { // „Nur Kaufen“ siebt hier aus: so lange weiterblättern, bis genug Teile zusammen sind (höchstens 10 Seiten je Laden)
+      list = await Profile.feed(kind, before, feed.color);
+      if (stale()) return; // inzwischen umgeschaltet
+      // „Für dich“ wird nach Punkten sortiert: beim Nachladen kann sich die Reihenfolge verschieben, Doppelte fallen weg
+      const once = kind === 'foryou' ? list.filter((r) => { const k = (r.outfit ? 'o/' : 'i/') + r.username + '/' + r.id; if (feed.seen.has(k)) return false; feed.seen.add(k); return true; }) : list;
+      fresh.push(...(saleOnly ? once.filter((r) => !r.outfit && r.vis === 'sale') : once));
+      if (list.length) before = kind === 'foryou' ? (before || 0) + list.length : list[list.length - 1].ts;
+    } while (saleOnly && kind !== 'picks' && fresh.length < 12 && list.length >= 30 && ++pages < 10);
     done();
-    // „Für dich“ wird nach Punkten sortiert: beim Nachladen kann sich die Reihenfolge verschieben, Doppelte fallen weg
-    const fresh = kind === 'foryou' ? list.filter((r) => { const k = (r.outfit ? 'o/' : 'i/') + r.username + '/' + r.id; if (feed.seen.has(k)) return false; feed.seen.add(k); return true; }) : list;
     await Profile.showFeed(fresh, grid, kind);
     if (reset) feed.loadedAt = Date.now();
-    if (list.length) feed.before = kind === 'foryou' ? (feed.before || 0) + list.length : list[list.length - 1].ts;
+    feed.before = before;
     more.hidden = kind === 'picks' || list.length < 30;
     empty.hidden = grid.children.length > 0;
-    feedEmptyState(kind);
+    feedEmptyState(kind, saleOnly);
   } catch (e) {
     console.error(e);
     more.hidden = true;
@@ -235,24 +242,43 @@ async function loadFeed(reset) {
       ? { ic: 'search', title: 'Der Feed ist gerade nicht verfügbar', text: 'Bitte versuche es gleich noch einmal.' }
       : { ic: 'wifi', title: 'Keine Verbindung', text: 'Für den Feed brauchst du eine Internetverbindung.' });
     retry.hidden = false;
-  } finally { done(); feed.loading = false; }
+  } finally {
+    done(); feed.loading = false;
+    if (stale()) loadFeed(true); // während des Ladens umgeschaltet: jetzt das Gewählte holen
+  }
 }
 // Leerer Feed: sagt, warum, und bietet den nächsten Schritt an
-function feedEmptyState(kind) {
+function feedEmptyState(kind, saleOnly) {
   const e = $('feedEmpty');
-  if (kind === 'picks') setEmpty(e, { ic: 'closet', title: 'Noch keine Staff Picks', text: 'Das JAWNZ-Team wählt hier bald Teile aus.' });
+  if (saleOnly) setEmpty(e, { ic: 'closet', title: 'Gerade nichts zu kaufen', text: 'Sobald jemand ein Teil zum Verkauf stellt, erscheint es hier.', cta: 'Alle Teile zeigen', fn: () => setFeedSale(false) });
+  else if (kind === 'picks') setEmpty(e, { ic: 'closet', title: 'Noch keine Staff Picks', text: 'Das JAWNZ-Team wählt hier bald Teile aus.' });
   else if (kind === 'saved') setEmpty(e, { ic: 'heart', title: 'Noch nichts gemerkt', text: 'Auf der Seite eines Teils kannst du es mit „Merken“ speichern.' });
   else if (kind === 'outfits') setEmpty(e, { ic: 'outfit', title: 'Noch keine Outfits von anderen', text: 'Sobald jemand ein Outfit öffentlich stellt, erscheint es hier.' });
   else setEmpty(e, { ic: 'closet', title: 'Noch keine Teile von anderen', text: 'Sobald jemand etwas freigibt, erscheint es hier.', cta: 'Eigenes Teil hinzufügen', fn: () => showView('add') });
 }
 $('feedRetry').onclick = () => loadFeed(false);
-// Umschalten zwischen den Reitern und den Staff Picks (Flammen-Knopf oben rechts)
+// Umschalten zwischen den Reitern und den Staff Picks (Knopf links unter den Reitern, gehört zu „Für dich“)
 function paintFeedKind() {
-  document.querySelectorAll('#feedSwitch .chip').forEach((x) => x.classList.toggle('active', feed.kind !== 'picks' && x.dataset.kind === (feed.kind === 'items' ? 'foryou' : feed.kind)));
+  const tab = feed.kind === 'items' || feed.kind === 'picks' ? 'foryou' : feed.kind;
+  document.querySelectorAll('#feedSwitch .chip').forEach((x) => x.classList.toggle('active', x.dataset.kind === tab));
   $('picksBtn').classList.toggle('active', feed.kind === 'picks');
   $('picksBtn').setAttribute('aria-pressed', feed.kind === 'picks' ? 'true' : 'false');
   $('picksNote').hidden = feed.kind !== 'picks';
+  $('feedTools').hidden = !isItemKind(feed.kind);
 }
+// Staff Picks und Filter (Alle Teile / Nur Kaufen) gibt es nur bei den Teilen, nicht bei Outfits
+function isItemKind(kind) { return kind === 'items' || kind === 'foryou' || kind === 'picks'; }
+function setFeedSale(on) {
+  if (feed.saleOnly === on) return;
+  feed.saleOnly = on;
+  $('feedFilterBtn').classList.toggle('active', on); // rot: es ist etwas ausgeblendet
+  $('feedFilterTxt').textContent = on ? 'Nur Kaufen' : 'Filter';
+  document.querySelectorAll('#feedFilterDialog .ff-opt').forEach((x) => x.setAttribute('aria-pressed', (x.dataset.sale === '1') === on ? 'true' : 'false'));
+  loadFeed(true);
+}
+$('feedFilterBtn').onclick = () => $('feedFilterDialog').showModal();
+$('ffClose').onclick = () => $('feedFilterDialog').close();
+document.querySelectorAll('#feedFilterDialog .ff-opt').forEach((c) => { c.onclick = () => { $('feedFilterDialog').close(); setFeedSale(c.dataset.sale === '1'); }; });
 document.querySelectorAll('#feedSwitch .chip').forEach((c) => {
   c.onclick = () => {
     if (isGuest() && c.dataset.kind === 'saved') { loginGate('„Gemerkt“'); return; }

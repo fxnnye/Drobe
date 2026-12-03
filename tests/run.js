@@ -1390,6 +1390,51 @@ test('Eigenes Profil: Beschreibung ist im Profilkopf sichtbar', async () => {
 });
 
 /* ---------- Fotos: platzsparend speichern, mehrere je Teil, Titelbild immer freigestellt ---------- */
+group('Feed');
+test('Feed: „Nur Kaufen“ zeigt nur Teile zum Verkauf, blättert dafür weiter und gilt nicht bei Outfits', async () => {
+  const w = frame.contentWindow, d = w.document, P = W('Profile'), feed = W('feed');
+  const real = { feed: P.feed, show: P.showFeed }, before = { ...feed };
+  const page = (from, sale) => Array.from({ length: 30 }, (_, i) => ({ username: 'a', id: 'p' + (from + i), ts: 1000 - from - i, vis: sale.includes(i) ? 'sale' : 'public' }));
+  const asked = [], shown = [];
+  P.feed = async (kind, b) => { asked.push([kind, b]); return kind === 'outfits' ? [{ id: 'o', vis: 'public', ts: 1 }] : !b ? page(0, [3]) : [{ username: 'a', id: 'x', ts: 1, vis: 'sale' }, { username: 'a', id: 'y', ts: 0, vis: 'public' }]; };
+  P.showFeed = async (list, grid) => { shown.push(list.map((r) => r.id)); for (const r of list) grid.append(d.createElement('div')); };
+  const bar = d.getElementById('feedFilterBtn'), menu = d.getElementById('feedFilterDialog'), [all, buy] = menu.querySelectorAll('.ff-opt');
+  const idle = () => until(() => !feed.loading);
+  try {
+    await idle();
+    Object.assign(feed, { kind: 'items', stageChecked: true, ranked: false, saleOnly: false });
+    bar.click(); ok(menu.open, 'Filterfenster fehlt');
+    buy.click(); ok(await idle());
+    ok(await until(() => !menu.open), 'Filterfenster bleibt offen');
+    ok(bar.classList.contains('active'), 'Knopf zeigt den Filter nicht an');
+    eq(shown.pop(), ['p3', 'x'], 'nur die Teile zum Verkauf, auch von der zweiten Seite');
+    eq(asked.map((a) => a[1]), [null, 971]);
+    eq([buy.getAttribute('aria-pressed'), all.getAttribute('aria-pressed')], ['true', 'false']);
+    all.click(); ok(await idle());
+    eq(shown.pop().length, 30, '„Alle“ zeigt wieder alles');
+    buy.click(); ok(await idle());
+    d.querySelector('#feedSwitch [data-kind="outfits"]').click(); ok(await idle());
+    eq(d.getElementById('feedTools').hidden, true, 'bei Outfits weder Staff Picks noch Filter');
+    eq(shown.pop(), ['o']);
+    d.querySelector('#feedSwitch [data-kind="foryou"]').click(); ok(await idle());
+    eq(d.getElementById('feedTools').hidden, false);
+    const picks = d.getElementById('picksBtn');
+    picks.click(); ok(await idle());
+    eq([asked.at(-1)[0], picks.getAttribute('aria-pressed'), d.querySelector('#feedSwitch .chip.active').dataset.kind], ['picks', 'true', 'foryou'], 'Staff Picks gehören zu „Für dich“');
+    ok(picks.getBoundingClientRect().right <= bar.getBoundingClientRect().left, 'Staff Picks links, Filter rechts');
+    picks.click(); ok(await idle());
+    eq(picks.getAttribute('aria-pressed'), 'false');
+    // während des Ladens umgeschaltet: am Ende steht das zuletzt Gewählte da
+    all.click(); buy.click(); all.click(); ok(await until(() => !feed.loading && shown.at(-1)?.length === 30), 'alter Stand blieb stehen');
+  } finally {
+    await idle();
+    if (feed.saleOnly) { all.click(); await idle(); }
+    P.feed = real.feed; P.showFeed = real.show;
+    Object.assign(feed, before, { loading: false, loadedAt: 0 });
+    d.getElementById('feedGrid').replaceChildren(); d.getElementById('feedMore').hidden = true; bar.hidden = false;
+    d.querySelectorAll('#feedSwitch .chip').forEach((c) => c.classList.toggle('active', c.dataset.kind === 'foryou'));
+  }
+});
 group('Fotos');
 const noisy = () => png(240, 240, (c) => { const d = c.createImageData(240, 240); for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (Math.random() * 60 + 90) | 0; c.putImageData(d, 0, 0); });
 const cutPhoto = () => png(240, 240, (c) => { for (let y = 40; y < 200; y += 2) { c.fillStyle = 'rgb(' + y + ',40,90)'; c.fillRect(40, y, 160, 2); } });
