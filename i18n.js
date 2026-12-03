@@ -49,7 +49,7 @@ const I18N = {
     'Lade …': 'Loading …', 'Teil hinzugefügt': 'Item added', 'Entfernt': 'Removed', 'Anfrage gesendet': 'Request sent', 'Gesendet': 'Sent',
     'Als Flex der Woche gesetzt': 'Set as Flex of the Week', 'Das hat nicht geklappt': 'That did not work', 'Keine Verbindung': 'No connection',
     'Der Feed ist gerade nicht verfügbar': 'The feed is not available right now', 'Bitte versuche es gleich noch einmal.': 'Please try again in a moment.',
-    'Noch nichts gemerkt': 'Nothing saved yet', 'Noch keine Outfits von anderen': 'No outfits from others yet', 'Noch keine Teile von anderen': 'No items from others yet',
+    'Noch nichts gemerkt': 'Nothing saved yet', 'Noch keine Outfits von anderen': 'No outfits from others yet', 'Noch keine Teile von anderen': 'No items from others yet', 'Nur Kaufen': 'For sale', 'Filter': 'Filter', 'Filter: Nur Kaufen': 'Filter: For sale', 'Öffentlich und zum Kaufen': 'Public and for sale', 'Nur Teile, die zum Verkauf stehen': 'Only items listed for sale', 'Gerade nichts zu kaufen': 'Nothing for sale right now', 'Sobald jemand ein Teil zum Verkauf stellt, erscheint es hier.': 'As soon as someone lists an item for sale, it shows up here.', 'Alle Teile zeigen': 'Show all items', 'Alle Teile': 'All items',
     'Eigenes Teil hinzufügen': 'Add your own item', 'Als Flex entfernen': 'Remove from Flex',
     // Anmelden und Willkommen
     'Wir haben dir einen Code per Mail geschickt. Trag ihn hier ein.': 'We sent you a code by email. Enter it here.',
@@ -190,7 +190,6 @@ Object.assign(I18N.en, {
     'Teile in diesem Outfit': 'Items in this outfit', 'Die Teile dieses Outfits sind nicht öffentlich.': 'The items in this outfit are not public.',
     'Zum Ansehen von Profilen brauchst du eine Internetverbindung.': 'You need an internet connection to view profiles.',
     'Das Profil konnte nicht geladen werden.': 'The profile could not be loaded.', 'Dieses Profil gibt es nicht.': 'This profile does not exist.',
-    'So sehen andere dein Profil.': 'This is how others see your profile.', 'So sehen andere dein Teil.': 'This is how others see your item.',
     'Hier ist noch nichts öffentlich.': 'Nothing is public here yet.', 'Nichts in dieser Kategorie.': 'Nothing in this category.', 'Keine öffentlichen Outfits.': 'No public outfits.',
     'Zum Ansehen brauchst du eine Internetverbindung.': 'You need an internet connection to view this.', 'Das Outfit konnte nicht geladen werden.': 'The outfit could not be loaded.',
     'Dieses Outfit ist nicht mehr verfügbar.': 'This outfit is no longer available.', 'Das Teil konnte nicht geladen werden.': 'The item could not be loaded.',
@@ -269,12 +268,13 @@ Object.assign(I18N.en, {
     'Einheitsgröße': 'One size', 'Kleidung': 'Clothing',
     'Teilen': 'Share', 'Mehr': 'More', 'Kommentar': 'Comment',
     'Noch keine Kommentare.': 'No comments yet.', 'Kommentar schreiben …': 'Write a comment …', 'Antworten': 'Reply', 'Anmelden, um zu kommentieren': 'Sign in to comment', 'Kommentar löschen?': 'Delete comment?', 'gerade eben': 'just now', 'Bitte schreib etwas.': 'Please write something.', 'Höchstens 500 Zeichen.': 'At most 500 characters.', 'Das waren viele Kommentare. Bitte warte kurz.': 'That was a lot of comments. Please wait a moment.', 'Diesen Kommentar gibt es nicht mehr.': 'This comment no longer exists.', 'Kommentare': 'Comments',
+    '1 Person hat es gemerkt': '1 person saved this', '1 Aufruf': '1 view',
 });
 // Sätze mit Zahlen oder Namen: [Muster, Ersatz]
 const I18N_PATTERNS = {
   en: [
     [/^Verkaufspreis (.+), geboten wurden (.+)\.$/, 'Listed at $1, offered $2.'], [/^Verkaufspreis (.+)\.$/, 'Listed at $1.'], [/^Gegenangebot: (.+)\.$/, 'Counter-offer: $1.'],
-    [/^Alle (\d+) Kommentare ansehen$/, 'View all $1 comments'], [/^(\d+) Min\.$/, '$1 min'], [/^(\d+) Std\.$/, '$1 h'],
+    [/^Alle (\d+) Kommentare ansehen$/, 'View all $1 comments'], [/^([\d.]+) Personen haben es gemerkt$/, '$1 people saved this'], [/^([\d.]+) Aufrufe$/, '$1 views'], [/^(\d+) Min\.$/, '$1 min'], [/^(\d+) Std\.$/, '$1 h'],
     // zusammengesetzte Sätze mit Zahlen und Namen; Teile davon werden mit trText mitübersetzt
     [/^seit (\d.+)$/, 'since $1'], [/^bis (\d.+)$/, 'until $1'], [/^1 Outfit$/, '1 outfit'], [/^(\d+) Outfits$/, '$1 outfits'], [/^1 Bewertung$/, '1 review'], [/^(\d+) Bewertungen$/, '$1 reviews'], [/^(\d+) fehlt$/, '$1 missing'],
     [/^✓ (\d+) echt$/, '✓ $1 real'], [/^Ab (\d+) Fake-Stimmen wird das Teil eingefroren und vom Team geprüft\.$/, 'From $1 fake votes on, the item is frozen and checked by the team.'],
@@ -285,7 +285,7 @@ const I18N_PATTERNS = {
     [/^(\d+) Teile aus diesem Outfit wurden aus dem Schrank gelöscht\.$/, '$1 items of this outfit were deleted from the closet.'],
     [/^(\d+) gekaufte Teile sind jetzt in deinem Kleiderschrank$/, '$1 bought items are now in your closet'],
     [/^(\d+) Teile und (\d+) Outfits hinzugefügt$/, '$1 items and $2 outfits added'],
-    [/^Bewertungen von (.+)$/, 'Reviews of $1'], [/^Bewertung für (.+)$/, 'Review for $1'],
+    [/^(\d) von 5 Sternen$/, '$1 out of 5 stars'], [/^Bewertungen von (.+)$/, 'Reviews of $1'], [/^Bewertung für (.+)$/, 'Review for $1'],
     [/^Preis (.+)\. Du kannst höchstens 25 % darunter bieten, mindestens (.+)\.$/, 'Price $1. You can offer at most 25 % below, at least $2.'],
     [/^Dein Angebot darf höchstens 25 % unter dem Preis liegen \(mindestens (.+)\)\.$/, 'Your offer may be at most 25 % below the price (at least $1).'],
     [/^Interesse an deinem „(.*)“$/, 'Interest in your “$1”'], [/^Interesse an „(.*)“$/, 'Interest in “$1”'],

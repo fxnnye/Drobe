@@ -111,7 +111,10 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
         <button class="chip active" type="button" data-kind="foryou">Für dich</button>
         <button class="chip" type="button" data-kind="outfits">Outfits</button>
       </div>
-      <button class="picks-btn" type="button" id="picksBtn" aria-label="Staff Picks" aria-pressed="false" title="Staff Picks"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></button>
+    </div>
+    <div class="feed-tools" id="feedTools">
+      <button class="feed-tool" type="button" id="picksBtn" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg><span>Staff Picks</span></button>
+      <button class="feed-tool" type="button" id="feedFilterBtn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg><span id="feedFilterTxt">Filter</span></button>
     </div>
     <p class="muted small picks-note" id="picksNote" hidden>Staff Picks: Teile, die das JAWNZ-Team ausgewählt hat.</p>
     <div class="grid feed-grid" id="feedGrid"></div>
@@ -1006,6 +1009,15 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
       <button class="btn" type="button" id="confirmNo">Abbrechen</button>
       <button class="btn primary" type="button" id="confirmYes">Löschen</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="feedFilterDialog" class="bsheet" aria-labelledby="ffTitle">
+  <form method="dialog" onsubmit="return false">
+    <h3 id="ffTitle">Filter</h3>
+    <button class="ff-opt" type="button" data-sale="0" aria-pressed="true"><b>Alle Teile</b><span>Öffentlich und zum Kaufen</span></button>
+    <button class="ff-opt" type="button" data-sale="1" aria-pressed="false"><b>Nur Kaufen</b><span>Nur Teile, die zum Verkauf stehen</span></button>
+    <button class="btn full x-close" type="button" id="ffClose">Schließen</button>
   </form>
 </dialog>
 

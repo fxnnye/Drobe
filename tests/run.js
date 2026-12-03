@@ -1278,6 +1278,54 @@ test('Nachricht öffnet immer denselben Direktchat, nie eine Kauf-Unterhaltung',
   }
 });
 
+test('Bestellverlauf: Klick auf eine Bestellung öffnet den Chat zu diesem Teil, sonst den Chat mit der Person', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
+  const orders = [
+    { id: 'o1', buyer: false, other: 'mara', brand: 'Supreme', name: 'Tee', amount: 90, state: 'done', at: new Date().toISOString() },
+    { id: 'o2', buyer: false, other: 'tom', brand: 'Levi', name: 'Levi Hose', amount: 20, state: 'done', at: new Date().toISOString() },
+  ];
+  const threads = [
+    { id: 'gekauft', other: 'mara', kind: 'interest', mine: true, record_id: 'a', record_name: 'Tee' },
+    { id: 'anderes', other: 'mara', kind: 'interest', mine: false, record_id: 'b', record_name: 'Jacke' },
+    { id: 'richtig', other: 'mara', kind: 'interest', mine: false, record_id: 'c', record_name: 'Tee' },
+  ];
+  const opened = [];
+  const sb = {
+    rpc: async (name, args) => {
+      if (name === 'my_orders') return { data: orders, error: null };
+      if (name === 'my_threads') return { data: threads, error: null };
+      if (name === 'open_direct_chat') return { data: 'direkt-' + args.p_username, error: null };
+      if (name === 'thread_messages') { opened.push(args.p_interest); return { data: [], error: null }; }
+      return { data: null, error: null };
+    },
+    from: () => ({ select: () => ({}) }), channel: () => ({}), removeChannel() {}, storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
+  };
+  const click = async (n) => {
+    d.getElementById('msgOrders').click();
+    ok(await until(() => d.querySelectorAll('#ordersList .order').length === 2), 'Bestellungen fehlen');
+    d.querySelectorAll('#ordersList .order')[n].click();
+  };
+  try {
+    C.client = () => sb;
+    C.user = () => ({ id: 'me', name: 'ich' });
+    await click(0);
+    eq([...d.querySelectorAll('#ordersList .order-text b')].map((b) => b.textContent), ['Supreme Tee', 'Levi Hose']); // Marke nie doppelt
+    ok(await until(() => opened.includes('richtig')), 'Chat zum Teil nicht geöffnet: ' + opened);
+    ok(d.getElementById('threadWho').textContent.includes('mara'), 'Chatpartner fehlt');
+    W('Profile').leaveThread();
+    await click(1);
+    ok(await until(() => opened.includes('direkt-tom')), 'Chat mit der Person nicht geöffnet: ' + opened);
+  } finally {
+    W('Profile').leaveThread();
+    if (d.getElementById('ordersDialog').open) w.HTMLDialogElement.prototype.close.call(d.getElementById('ordersDialog'));
+    d.getElementById('ordersList').replaceChildren();
+    d.querySelector('#msgTabs .msg-tab[data-tab="buy"]').click(); // die Liste wieder wie vorher
+    C.client = client;
+    C.user = user;
+    W('showView')(view);
+  }
+});
+
 test('Nachrichtenliste: Person links, heute/gestern, Teil rechts, JAWNZ ohne leeres Kästchen', async () => {
   const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
   const ago = (n) => new Date(Date.now() - n * 864e5).toISOString();
@@ -1299,6 +1347,34 @@ test('Nachrichtenliste: Person links, heute/gestern, Teil rechts, JAWNZ ohne lee
   } finally { C.client = client; C.user = user; d.getElementById('inboxList').replaceChildren(); d.body.classList.toggle('guest', guest); W('showView')(view); }
 });
 
+test('Feed am Handy (angemeldet): die Reiter stehen ganz oben, ohne Lücke darüber', () => {
+  const w = frame.contentWindow, d = w.document, cls = d.body.className, view = W('state.view');
+  try {
+    W('showView')('feed');
+    d.body.classList.remove('guest', 'viewing-profile');
+    const tab = d.querySelector('.feed-top .feed-switch .chip').getBoundingClientRect();
+    eq([Math.round(tab.height), w.getComputedStyle(d.querySelector('main')).paddingTop], [40, '0px']);
+    const y = (e) => { let n = 0; for (; e; e = e.offsetParent) n += e.offsetTop; return n; }; // ohne die Einblend-Bewegung der Seite
+    const head = d.querySelector('.top'), gap = y(d.querySelector('.feed-top .feed-switch .chip')) - (y(head) + head.offsetHeight);
+    ok(Math.abs(gap) <= 1, 'Lücke über den Reitern: ' + Math.round(gap));
+  } finally { W('showView')(view); d.body.className = cls; }
+});
+
+test('Handy (angemeldet): auch Nachrichten, Hinzufügen und Profil beginnen ganz oben', () => {
+  const w = frame.contentWindow, d = w.document, cls = d.body.className, view = W('state.view');
+  const y = (e) => { let n = 0; for (; e; e = e.offsetParent) n += e.offsetTop; return n; };
+  try {
+    for (const [v, first] of [['messages', '#msgTabs'], ['add', '#view-add .add-bar'], ['search', '#view-search .so-head']]) {
+      W('showView')(v);
+      d.body.classList.remove('guest', 'viewing-profile');
+      eq([v, w.getComputedStyle(d.querySelector('main')).paddingTop], [v, '0px']);
+      const head = d.querySelector('.top'), gap = y(d.querySelector(first)) - (y(head) + head.offsetHeight);
+      ok(gap <= (v === 'search' ? 4 : 1), v + ': Lücke oben ' + gap); // die Suchleiste hat bewusst 4 px Luft
+    }
+    eq(Math.round(d.querySelector('#msgTabs .msg-tab').offsetHeight || 40), 40);
+  } finally { W('showView')(view); d.body.className = cls; }
+});
+
 test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕', () => {
   const w = frame.contentWindow, d = w.document;
   const css = (n) => w.getComputedStyle(n);
@@ -1307,6 +1383,7 @@ test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕
     const n = d.getElementById(id);
     eq([id, n.querySelectorAll('.dlg-x').length, css(n.querySelector('.x-close')).display], [id, 1, 'none']);
   }
+  for (const id of ['oldItemDialog', 'ordersDialog']) eq([id, css(d.querySelector('#' + id + ' .dlg-x')).display], [id, 'none']); // diese beiden haben am Handy bewusst kein ✕
   for (const id of ['threadBack', 'builderBack']) eq([id, css(d.getElementById(id)).fontSize], [id, '0px']);
   ok(d.getElementById('soClose').getAttribute('aria-label') === 'Schließen' && d.getElementById('builderBack').getAttribute('aria-label') === 'Zurück', 'Beschriftung fehlt');
 });
@@ -1390,6 +1467,51 @@ test('Eigenes Profil: Beschreibung ist im Profilkopf sichtbar', async () => {
 });
 
 /* ---------- Fotos: platzsparend speichern, mehrere je Teil, Titelbild immer freigestellt ---------- */
+group('Feed');
+test('Feed: „Nur Kaufen“ zeigt nur Teile zum Verkauf, blättert dafür weiter und gilt nicht bei Outfits', async () => {
+  const w = frame.contentWindow, d = w.document, P = W('Profile'), feed = W('feed');
+  const real = { feed: P.feed, show: P.showFeed }, before = { ...feed };
+  const page = (from, sale) => Array.from({ length: 30 }, (_, i) => ({ username: 'a', id: 'p' + (from + i), ts: 1000 - from - i, vis: sale.includes(i) ? 'sale' : 'public' }));
+  const asked = [], shown = [];
+  P.feed = async (kind, b) => { asked.push([kind, b]); return kind === 'outfits' ? [{ id: 'o', vis: 'public', ts: 1 }] : !b ? page(0, [3]) : [{ username: 'a', id: 'x', ts: 1, vis: 'sale' }, { username: 'a', id: 'y', ts: 0, vis: 'public' }]; };
+  P.showFeed = async (list, grid) => { shown.push(list.map((r) => r.id)); for (const r of list) grid.append(d.createElement('div')); };
+  const bar = d.getElementById('feedFilterBtn'), menu = d.getElementById('feedFilterDialog'), [all, buy] = menu.querySelectorAll('.ff-opt');
+  const idle = () => until(() => !feed.loading);
+  try {
+    await idle();
+    Object.assign(feed, { kind: 'items', stageChecked: true, ranked: false, saleOnly: false });
+    bar.click(); ok(menu.open, 'Filterfenster fehlt');
+    buy.click(); ok(await idle());
+    ok(await until(() => !menu.open), 'Filterfenster bleibt offen');
+    ok(bar.classList.contains('active'), 'Knopf zeigt den Filter nicht an');
+    eq(shown.pop(), ['p3', 'x'], 'nur die Teile zum Verkauf, auch von der zweiten Seite');
+    eq(asked.map((a) => a[1]), [null, 971]);
+    eq([buy.getAttribute('aria-pressed'), all.getAttribute('aria-pressed')], ['true', 'false']);
+    all.click(); ok(await idle());
+    eq(shown.pop().length, 30, '„Alle“ zeigt wieder alles');
+    buy.click(); ok(await idle());
+    d.querySelector('#feedSwitch [data-kind="outfits"]').click(); ok(await idle());
+    eq(d.getElementById('feedTools').hidden, true, 'bei Outfits weder Staff Picks noch Filter');
+    eq(shown.pop(), ['o']);
+    d.querySelector('#feedSwitch [data-kind="foryou"]').click(); ok(await idle());
+    eq(d.getElementById('feedTools').hidden, false);
+    const picks = d.getElementById('picksBtn');
+    picks.click(); ok(await idle());
+    eq([asked.at(-1)[0], picks.getAttribute('aria-pressed'), d.querySelector('#feedSwitch .chip.active').dataset.kind], ['picks', 'true', 'foryou'], 'Staff Picks gehören zu „Für dich“');
+    ok(picks.getBoundingClientRect().right <= bar.getBoundingClientRect().left, 'Staff Picks links, Filter rechts');
+    picks.click(); ok(await idle());
+    eq(picks.getAttribute('aria-pressed'), 'false');
+    // während des Ladens umgeschaltet: am Ende steht das zuletzt Gewählte da
+    all.click(); buy.click(); all.click(); ok(await until(() => !feed.loading && shown.at(-1)?.length === 30), 'alter Stand blieb stehen');
+  } finally {
+    await idle();
+    if (feed.saleOnly) { all.click(); await idle(); }
+    P.feed = real.feed; P.showFeed = real.show;
+    Object.assign(feed, before, { loading: false, loadedAt: 0 });
+    d.getElementById('feedGrid').replaceChildren(); d.getElementById('feedMore').hidden = true; bar.hidden = false;
+    d.querySelectorAll('#feedSwitch .chip').forEach((c) => c.classList.toggle('active', c.dataset.kind === 'foryou'));
+  }
+});
 group('Fotos');
 const noisy = () => png(240, 240, (c) => { const d = c.createImageData(240, 240); for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (Math.random() * 60 + 90) | 0; c.putImageData(d, 0, 0); });
 const cutPhoto = () => png(240, 240, (c) => { for (let y = 40; y < 200; y += 2) { c.fillStyle = 'rgb(' + y + ',40,90)'; c.fillRect(40, y, 160, 2); } });
@@ -1537,6 +1659,7 @@ test('Eigenes Teil: am Handy eine Seite wie bei anderen mit „Bearbeiten“ unt
     shut(); // Rest eines früheren Tests
     P.showOwnItem(rec); await wait();
     eq([w.location.hash, d.getElementById('itemDialog').open, d.body.classList.contains('viewing-own')], ['#/t/eigenes1', false, true]);
+    ok(d.body.classList.contains('viewing-item'), 'Teil-Seite ohne viewing-item'); // Klasse, mit der das Logo am Handy verschwindet
     const view = d.getElementById('publicView'), bar = d.getElementById('buyBar');
     eq([view.querySelector('.item-name').textContent, [...view.querySelectorAll('.item-sub span')].map((n) => n.textContent), !!view.querySelector('.pub-back')], ['Jacke', ['Yeezy', 'XL', 'Gut'], true]);
     eq([[...bar.querySelectorAll('.btn')].map((b) => b.textContent), w.getComputedStyle(bar).position], [['Bearbeiten'], 'fixed']);
@@ -1546,7 +1669,7 @@ test('Eigenes Teil: am Handy eine Seite wie bei anderen mit „Bearbeiten“ unt
     eq([d.getElementById('itemDialog').open, d.getElementById('itemDialog').classList.contains('viewing')], [true, false]);
     shut(); await wait();
     w.history.back(); await wait();
-    eq([view.hidden, d.body.classList.contains('viewing-own')], [true, false]);
+    eq([view.hidden, d.body.classList.contains('viewing-own'), d.body.classList.contains('viewing-item')], [true, false, false]);
     frame.style.width = '1000px'; await wait();
     P.showOwnItem(rec); await wait();
     eq([w.location.hash, d.getElementById('itemDialog').open], ['', true]);
@@ -1556,7 +1679,7 @@ test('Eigenes Teil: am Handy eine Seite wie bei anderen mit „Bearbeiten“ unt
     frame.style.width = width; list.splice(list.indexOf(rec), 1); await wait();
   }
 });
-test('Anzeige-Fenster zum Chat: Foto füllt die Kachel, ✕ steht oben rechts', async () => {
+test('Anzeige-Fenster zum Chat am Handy: Foto füllt die Kachel, kein ✕, Überschrift direkt unter dem Griff', async () => {
   const w = frame.contentWindow, d = w.document, width = frame.style.width, dlg = d.getElementById('oldItemDialog'), box = d.getElementById('oldItemBody');
   const wait = () => new Promise((r) => setTimeout(r, 500));
   try {
@@ -1565,8 +1688,9 @@ test('Anzeige-Fenster zum Chat: Foto füllt die Kachel, ✕ steht oben rechts', 
     ph.className = 'item-photo'; ph.append(img); box.replaceChildren(ph);
     dlg.showModal(); await wait();
     eq(Math.round(img.offsetHeight), Math.round(ph.clientHeight));
-    const x = dlg.querySelector('.dlg-x');
-    ok(x.offsetLeft > dlg.clientWidth / 2, '✕ steht links: ' + x.offsetLeft);
+    eq(w.getComputedStyle(dlg.querySelector('.dlg-x')).display, 'none');
+    const gap = d.getElementById('oldItemTitle').getBoundingClientRect().top - dlg.getBoundingClientRect().top;
+    ok(gap < 50, 'Überschrift steht zu tief: ' + Math.round(gap));
   } finally { if (dlg.open) w.HTMLDialogElement.prototype.close.call(dlg); box.replaceChildren(); frame.style.width = width; await wait(); }
 });
 test('Abgleich: weitere Fotos hochladen, entfernen, auf neuem Gerät holen, mit dem Teil löschen', () => withPhotoApp(async ({ w }) => {
@@ -1710,6 +1834,17 @@ test('Kommentar schreiben: leer geht nicht, Enter sendet, Antworten setzt den Na
     ok(await until(() => box.querySelectorAll('.com').length === 2), 'neuer Kommentar fehlt');
     eq(server.calls.find(([n]) => n === 'add_item_comment')[1], { p_username: 'mara', p_id: 'a', p_body: '@mara  sehr schön' });
     eq([input.value, send.disabled, box.querySelector('.com-empty').hidden], ['', true, true]);
+  });
+});
+test('Handy: die drei Punkte stehen rechts am Rand, auf Höhe des Profilbilds', async () => {
+  const server = commentServer([{ user: 'mara', body: 'schön', can_delete: true }]);
+  await withComments(server, ich, async (box) => {
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    const more = box.querySelector('.com-more');
+    const a = more.getBoundingClientRect(), r = box.querySelector('.com').getBoundingClientRect();
+    ok(a.right > r.right - 12, 'drei Punkte stehen nicht rechts: ' + Math.round(a.right) + ' von ' + Math.round(r.right));
+    const f = box.querySelector('.com-face').getBoundingClientRect();
+    ok(Math.abs((a.top + a.bottom) / 2 - (f.top + f.bottom) / 2) <= 2, 'drei Punkte nicht auf Höhe des Profilbilds: ' + [a.top, a.bottom, f.top, f.bottom].map(Math.round));
   });
 });
 test('Kommentar löschen fragt vorher nach', async () => {
@@ -1932,6 +2067,130 @@ test('Fremdes Teil: Kaufen nur bei „Zum Verkauf“, sonst nur eine Nachricht z
     if (w.location.hash) { w.history.replaceState(null, '', w.location.pathname + w.location.search); w.dispatchEvent(new w.HashChangeEvent('hashchange')); }
     W('showView')('feed'); frame.style.width = width; await wait();
   }
+});
+
+test('Bewertungen am Handy wie Kommentare (Profilbild, Name, Sterne), am Computer wie bisher', async () => {
+  const d = frame.contentDocument, w = frame.contentWindow, C = W('Cloud'), client = C.client, current = C.user, width = frame.style.width;
+  const chain = () => new Proxy(function () {}, { get: (t, k) => (k === 'then' ? (res) => res({ data: null, error: null }) : chain()), apply: () => chain() });
+  const sb = {
+    rpc: async (n) => {
+      if (n === 'public_profile') return { data: { username: 'revi', items: [], outfits: [], showcase: [], followers: 0 }, error: null };
+      if (n === 'user_reviews') return { data: { count: 1, avg: 4, items: [{ from: 'mara', rating: 4, comment: 'alles super', at: '2026-11-30T10:00:00Z' }] }, error: null };
+      return { data: null, error: null };
+    },
+    from: () => chain(), storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
+  };
+  const dialog = d.getElementById('reviewsDialog');
+  const open = async (px) => {
+    frame.style.width = px; await new Promise((r) => setTimeout(r, 150));
+    [...d.querySelectorAll('#publicView .me-social button')].pop().click();
+    ok(await until(() => dialog.open && dialog.querySelector('.rev-item')), 'Bewertung fehlt');
+    return dialog.querySelector('.rev-item');
+  };
+  try {
+    C.client = () => sb; C.user = () => null;
+    w.location.hash = '#/u/revi';
+    ok(await until(() => d.querySelectorAll('#publicView .me-social button').length === 3), 'Profil fehlt');
+    const phone = await open('390px');
+    eq([!!phone.querySelector('.com-face .avatar'), phone.querySelector('.com-user').textContent, phone.querySelector('.com-text .rev-stars').textContent, phone.querySelector('.rev-body').textContent],
+      [true, 'mara', '★★★★☆', 'alles super']);
+    dialog.close();
+    const desk = await open('1100px');
+    eq([!!desk.querySelector('.avatar'), desk.querySelector('.rev-text').textContent], [false, 'alles super']);
+  } finally { dialog.close(); frame.style.width = width; C.client = client; C.user = current; w.location.hash = ''; await until(() => d.getElementById('publicView').hidden); }
+});
+
+/* ---------- Likes und Aufrufe ---------- */
+group('Likes und Aufrufe');
+// Gespielter Server wie Migration 0068: Likes für jeden, Aufrufe nur für den Besitzer
+function statsServer(likes, views, opts = {}) {
+  const calls = [];
+  return { calls, sb: { rpc: async (name, args) => {
+    calls.push([name, args]);
+    if (opts.fail) return { data: null, error: { message: 'function does not exist' } };
+    if (name === 'item_like_counts') return { data: Object.fromEntries(args.p_keys.filter((k) => likes[k]).map((k) => [k, likes[k]])), error: null };
+    if (name === 'item_views') return { data: views, error: null };
+    return { data: null, error: null };
+  } } };
+}
+async function withStats(server, user, fn) {
+  const w = frame.contentWindow, C = W('Cloud'), client = C.client, current = C.user;
+  try { C.client = () => server.sb; C.user = () => user; await fn(w); } finally { C.client = client; C.user = current; }
+}
+test('Kein Hinweis „So sehen andere dein …“ mehr, weder am Teil noch am Profil', async () => {
+  const code = await (await frame.contentWindow.fetch('profile.js')).text();
+  ok(!/So sehen andere dein (Teil|Profil)/.test(code), 'Hinweis ist noch da');
+});
+test('Likes-Text: eine Person, viele Personen, Aufrufe', () => {
+  eq([W('likeLabel')(1), W('likeLabel')(1234), W('viewLabel')(1), W('viewLabel')(7)], ['1 Person hat es gemerkt', '1.234 Personen haben es gemerkt', '1 Aufruf', '7 Aufrufe']);
+});
+test('Fremdes Teil: Likes als Zahl, aber keine Aufrufe und kein Aufruf-Abruf', async () => {
+  const server = statsServer({ 'mara/a': 3 }, 99);
+  await withStats(server, { id: 'me', name: 'ich' }, async () => {
+    const box = W('itemStatsBox')('mara', 'a', false);
+    ok(await until(() => !box.hidden), 'Likes fehlen');
+    eq(box.querySelector('.item-likes').textContent, '3 Personen haben es gemerkt');
+    eq(box.querySelector('.item-views').hidden, true);
+    ok([...box.children].every((p) => p.hidden || !p.textContent.includes('Aufruf')), 'Aufrufe sichtbar');
+    ok(!server.calls.some(([n]) => n === 'item_views'), 'Aufrufe wurden abgefragt');
+    box.bump(1);
+    eq(box.querySelector('.item-likes').textContent, '4 Personen haben es gemerkt');
+  });
+});
+test('Gast sieht Likes (ohne Anmeldung)', async () => {
+  await withStats(statsServer({ 'mara/a': 1 }, 0), null, async () => {
+    const box = W('itemStatsBox')('mara', 'a', false);
+    ok(await until(() => !box.hidden), 'Likes fehlen');
+    eq(box.querySelector('.item-likes').textContent, '1 Person hat es gemerkt');
+  });
+});
+test('Eigenes Teil: Likes und Aufrufe mit Hinweis, dass nur du sie siehst', async () => {
+  const server = statsServer({ 'ich/a': 2 }, 12);
+  await withStats(server, { id: 'me', name: 'ich' }, async () => {
+    const box = W('itemStatsBox')('ich', 'a', true);
+    ok(await until(() => !box.querySelector('.item-views').hidden), 'Aufrufe fehlen');
+    eq(box.querySelector('.item-views').textContent, '12 Aufrufe');
+    eq(box.querySelector('.item-likes').textContent, '2 Personen haben es gemerkt');
+    eq(server.calls.find(([n]) => n === 'item_views')[1], { p_id: 'a' });
+  });
+});
+test('Eigenes Teil ohne Likes: Besitzer sieht „0 Personen“, Fremde sehen nichts', async () => {
+  await withStats(statsServer({}, 3), { id: 'me', name: 'ich' }, async () => {
+    const mine = W('itemStatsBox')('ich', 'a', true), other = W('itemStatsBox')('mara', 'a', false);
+    ok(await until(() => !mine.querySelector('.item-views').hidden), 'Aufrufe fehlen');
+    eq(mine.querySelector('.item-likes').textContent, '0 Personen haben es gemerkt');
+    await new Promise((r) => setTimeout(r, 120));
+    eq(other.hidden, true);
+  });
+});
+test('Ohne Likes und ohne Aufrufe-Funktion bleibt der Block weg', async () => {
+  await withStats(statsServer({}, 0, { fail: true }), { id: 'me', name: 'ich' }, async () => {
+    const box = W('itemStatsBox')('ich', 'a', true);
+    await new Promise((r) => setTimeout(r, 120));
+    eq(box.hidden, true);
+  });
+});
+test('Feed-Karten: Likes aller Karten in einer Anfrage, Karte ohne Likes zeigt nichts', async () => {
+  const server = statsServer({ 'mara/a': 5 }, 0);
+  await withStats(server, null, async (w) => {
+    const metas = [w.document.createElement('div'), w.document.createElement('div')];
+    W('likesFor')('mara/a', (n) => metas[0].append(W('likeBadge')(n)));
+    W('likesFor')('mara/b', (n) => metas[1].append(W('likeBadge')(n)));
+    ok(await until(() => metas[0].children.length === 1), 'Likes fehlen');
+    eq(metas[0].textContent, '♥ 5');
+    eq(metas[1].children.length, 0);
+    eq(server.calls.filter(([n]) => n === 'item_like_counts').length, 1);
+  });
+});
+test('Migration 0068: Likes ohne Namen für alle, Aufrufe nur für den Besitzer, Besitzer und Doppeltes zählen nicht', async () => {
+  const sql = await text('supabase/migrations/0068_likes_und_aufrufe.sql');
+  ok(/grant execute on function public\.item_like_counts\(text\[\]\) to anon, authenticated/.test(sql), 'Likes nicht für alle');
+  ok(/revoke all on function public\.item_views\(text\) from public, anon/.test(sql), 'Aufrufe für Gäste offen');
+  ok(/v\.owner_id = auth\.uid\(\)/.test(sql), 'Aufrufe nicht auf Besitzer beschränkt');
+  ok(/target = me then return/.test(sql), 'eigene Aufrufe zählen');
+  ok(/on conflict do nothing;\s*get diagnostics n = row_count/.test(sql), 'Tagessperre fehlt');
+  ok(!/jsonb_build_object\([^)]*user_id/.test(sql.split('item_like_counts')[1].split('item_views')[0]), 'Likes geben Namen preis');
+  ok(/revoke all on public\.item_view_totals from anon, authenticated/.test(sql), 'Zähler offen lesbar');
 });
 
 /* ---------- Lauf ---------- */

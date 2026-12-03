@@ -104,7 +104,6 @@ const Profile = (() => {
   async function render(name) {
     const box = $('publicView');
     box.replaceChildren();
-    box.classList.remove('has-inline-banner');
     const fromAdmin = new URLSearchParams(location.search).get('verwaltung') === name; // aus admin.html geöffnet: Zurück führt dorthin
     const back = el('button', 'btn pub-back back-btn', fromAdmin ? 'Zurück zur Verwaltung' : Cloud.user() ? 'Zurück' : 'Zur Startseite');
     back.type = 'button';
@@ -131,7 +130,6 @@ const Profile = (() => {
 
     const me = Cloud.user();
     const own = !!me && me.name === data.username;
-    if (me && me.name === data.username) { const ban = el('span', 'pub-banner pub-banner-inline', 'So sehen andere dein Profil.'); back.after(ban); box.classList.add('has-inline-banner'); }
     const cnt = (k, one, many) => k + ' ' + (k === 1 ? one : many);
     const head = el('div', 'me-head');
     const av = el('span', 'avatar');
@@ -257,7 +255,8 @@ const Profile = (() => {
     const set = kind === 'outfit' ? savedOutfits : saved, key = username + '/' + id;
     const rpcName = kind === 'outfit' ? 'toggle_outfit_save' : 'toggle_save';
     const args = kind === 'outfit' ? { p_username: username, p_id: id } : { p_username: username, p_item: id };
-    const paintH = () => { const on = set.has(key); hb.innerHTML = HEART(on); hb.classList.toggle('on', on); hb.setAttribute('aria-pressed', on ? 'true' : 'false'); };
+    let likeN = 0; // Zahl der Merker, steht neben dem Herz
+    const paintH = () => { const on = set.has(key); hb.innerHTML = HEART(on) + (likeN > 0 ? '<span class="heart-n">' + likeN.toLocaleString('de-DE') + '</span>' : ''); hb.classList.toggle('has-n', likeN > 0); hb.classList.toggle('on', on); hb.setAttribute('aria-pressed', on ? 'true' : 'false'); };
     paintH();
     hb.onclick = async (e) => {
       e.stopPropagation();
@@ -267,12 +266,14 @@ const Profile = (() => {
         const { data, error } = await Cloud.client().rpc(rpcName, args);
         if (error) throw error;
         data ? set.add(key) : set.delete(key);
+        if (kind !== 'outfit' && (likeN > 0 || data)) likeN = Math.max(0, likeN + (data ? 1 : -1));
         showCounts();
         paintH();
       } catch (err) { console.error(err); toast((err && err.message) || 'Das hat nicht geklappt.'); }
       hb.disabled = false;
     };
     wrap.append(img, hb);
+    return (n) => { likeN = n; paintH(); };
   }
 
   // Ansicht eines fremden öffentlichen Inhalts mitschreiben (Grundlage für den Feed); stört nie die Anzeige
@@ -516,7 +517,6 @@ const Profile = (() => {
     const own = !!me && me.name === data.username;
     logView('item', data.username, id);
     const askLogin = () => Cloud.showAuth(false);
-    if (own) box.append(el('p', 'pub-banner', 'So sehen andere dein Teil.'));
 
     const page = el('div', 'item-page');
     const photo = el('div', 'item-photo');
@@ -535,6 +535,8 @@ const Profile = (() => {
       sub.firstChild.replaceChildren(b);
     }
     if (it.vis === 'sale' && it.price != null) info.append(el('p', 'item-price', money(it.price)));
+    const stats = itemStatsBox(data.username, id, own && it.vis !== 'private'); // Likes für alle, Aufrufe nur für den Besitzer
+    info.append(stats);
     let goBtn = null;
     buyBar = null;
     if (!own) { // „Merken“ und darunter bzw. daneben: bei Teilen „Zum Verkauf“ die Kaufanfrage, sonst nur eine Nachricht. Am Handy fest am unteren Rand
@@ -542,7 +544,7 @@ const Profile = (() => {
       goBtn = el('button', 'btn primary full', it.vis === 'sale' ? 'Kaufanfrage senden' : 'Nachricht schicken');
       goBtn.type = 'button';
       goBtn.onclick = me ? () => askInterest('interest', data.username, it) : askLogin;
-      buy.append(saveBtn(it, data.username, 'full'), goBtn);
+      buy.append(saveBtn(it, data.username, 'full', (on) => stats.bump(on ? 1 : -1)), goBtn);
       const slot = el('div', 'item-buy-slot');
       info.append(slot);
       page.dataset.buy = '1';
@@ -651,6 +653,8 @@ const Profile = (() => {
       sub.firstChild.replaceChildren(b);
     }
     if (it.price != null) info.append(el('p', 'item-price', money(it.price)));
+    const me0 = Cloud.user();
+    if (me0 && visOf(it) !== 'private') info.append(itemStatsBox(me0.name, it.id, true));
     const bar = el('div', 'item-buy');
     const edit = el('button', 'btn primary full', 'Bearbeiten');
     edit.type = 'button';
@@ -709,13 +713,39 @@ const Profile = (() => {
     if (!r) return message(list, 'Die Bewertungen konnten nicht geladen werden.');
     if (!r.count) return list.append(el('p', 'muted', 'Noch keine Bewertungen.'));
     $('revSummary').textContent = ratingText(r);
-    for (const x of r.items) {
-      const row = el('div', 'rev-item');
-      row.append(el('b', 'rev-stars', stars(x.rating)));
-      row.append(el('span', 'muted small', ' von ' + x.from + ' · ' + new Date(x.at).toLocaleDateString('de-DE')));
-      if (x.comment) row.append(el('p', 'rev-text', x.comment));
-      list.append(row);
-    }
+    const phone = matchMedia('(max-width: 700px)').matches;
+    for (const x of r.items) list.append(phone ? reviewRow(x, d) : reviewLine(x));
+  }
+  const reviewDate = (x) => new Date(x.at).toLocaleDateString('de-DE');
+  // Computer: Sterne, „von Name · Datum“, darunter der Text
+  function reviewLine(x) {
+    const row = el('div', 'rev-item');
+    row.append(el('b', 'rev-stars', stars(x.rating)));
+    row.append(el('span', 'muted small', ' von ' + x.from + ' · ' + reviewDate(x)));
+    if (x.comment) row.append(el('p', 'rev-text', x.comment));
+    return row;
+  }
+  // Handy: wie ein Kommentar, mit Profilbild; oben Name und Sterne, darunter der Text und das Datum
+  function reviewRow(x, d) {
+    const raw = (node) => { node.setAttribute('data-no-i18n', ''); return node; };
+    const open = () => { d.close(); location.hash = '#/u/' + x.from; };
+    const button = (cls, text) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = open; return b; };
+    const row = el('div', 'rev-item com');
+    const face = raw(button('com-face'));
+    face.setAttribute('aria-label', x.from);
+    face.append(avatarFor(x.from));
+    const main = el('div', 'com-main');
+    const head = el('p', 'com-text');
+    const rating = el('span', 'rev-stars', stars(x.rating));
+    rating.setAttribute('aria-label', x.rating + ' von 5 Sternen');
+    head.append(raw(button('com-user', x.from)), ' ', rating);
+    main.append(head);
+    if (x.comment) main.append(raw(el('p', 'com-text rev-body', x.comment)));
+    const meta = el('div', 'com-meta');
+    meta.append(el('span', 'muted', reviewDate(x)));
+    main.append(meta);
+    row.append(face, main);
+    return row;
   }
   // Bewertung abgeben: Sterne wählen, optional ein kurzer Text; löst auf, wenn der Dialog zu ist
   function askReview(offerId, other) {
@@ -802,11 +832,11 @@ const Profile = (() => {
   }
 
   // Merken-Knopf eines fremden Teils; ohne Konto führt er zur Anmeldung
-  function saveBtn(it, username, cls) {
+  function saveBtn(it, username, cls, onChange) {
     const b = el('button', 'btn save-btn ' + cls);
     b.type = 'button';
     if (!Cloud.user()) { b.textContent = '♡ Merken'; b.onclick = () => Cloud.showAuth(false); return b; }
-    return toggle(b, 'toggle_save', { p_username: username, p_item: it.id }, saved, username + '/' + it.id, ['♡ Merken', '♥ Gemerkt']);
+    return toggle(b, 'toggle_save', { p_username: username, p_item: it.id }, saved, username + '/' + it.id, ['♡ Merken', '♥ Gemerkt'], onChange);
   }
 
   // Listen unter „Profil“: wer mir folgt und wem ich folge
@@ -832,6 +862,9 @@ const Profile = (() => {
     } catch (e) { console.error(e); message(box, 'Die Liste konnte nicht geladen werden.', { retry: () => loadPeople(which, box) }); }
   }
 
+  // Marke und Name eines Teils; steht die Marke schon vorn im Namen, nicht doppelt („Supreme Supreme …“)
+  const brandName = (it) => [it.brand && it.name && it.name.toLowerCase().startsWith(it.brand.toLowerCase()) ? '' : it.brand, it.name].filter(Boolean).join(' ');
+
   // Die alte Anzeige hinter einer Unterhaltung, auch nach Verkauf und Übergabe
   async function showOldItem(it) {
     const d = $('oldItemDialog'), box = $('oldItemBody');
@@ -839,8 +872,7 @@ const Profile = (() => {
     box.replaceChildren();
     const ph = el('div', 'item-photo');
     box.append(ph);
-    const twice = it.brand && it.name && it.name.toLowerCase().startsWith(it.brand.toLowerCase()); // „Supreme Supreme …“ vermeiden
-    box.append(el('h3', 'item-name', [twice ? '' : it.brand, it.name].filter(Boolean).join(' ') || 'Teil'));
+    box.append(el('h3', 'item-name', brandName(it) || 'Teil'));
     if (it.amount != null) box.append(el('p', 'item-price', money(it.amount)));
     const facts = el('dl', 'item-facts');
     for (const [k, v] of [['Größe', it.size], ['Zustand', it.cond], ['Farbe', it.color], ['Kategorie', it.category], ['Seltenheit', it.rarity && it.rarity !== 'Alltag' ? it.rarity : ''], ['Verkäufer', it.seller ? '@' + it.seller : ''], ['Status', ORDER_STATE_OLD[it.state] || '']]) {
@@ -872,14 +904,33 @@ const Profile = (() => {
         const b = el('button', 'member order');
         b.type = 'button';
         const t = el('span', 'order-text');
-        t.append(el('b', null, [o.brand, o.name].filter(Boolean).join(' ')),
+        t.append(el('b', null, brandName(o)),
           el('span', 'muted small', (o.buyer ? 'Gekauft von @' : 'Verkauft an @') + o.other + ' · ' + new Date(o.at).toLocaleDateString('de-DE')),
           el('span', 'muted small', ORDER_STATE[o.state] || o.state));
         b.append(t, el('b', 'order-price', money(o.amount)));
-        b.onclick = () => { d.close(); showView('messages'); };
+        b.onclick = () => { d.close(); openOrderChat(o); };
         box.append(b);
       }
     } catch (e) { console.error(e); message(box, 'Der Bestellverlauf konnte nicht geladen werden.', { retry: openOrders }); }
+  }
+
+  // Die Unterhaltung, in der die Bestellung vereinbart wurde: gleiche Person, gleiche Seite, gleiches Teil.
+  // Lässt sie sich nicht eindeutig finden, öffnet sich der Chat mit der Person.
+  function orderThread(list, o) {
+    const mine = list.filter((m) => m.kind === 'interest' && m.other === o.other && m.mine === !!o.buyer);
+    return mine.find((m) => m.record_name === o.name) || (mine.length === 1 ? mine[0] : null);
+  }
+  async function openOrderChat(o) {
+    let m = null;
+    try {
+      const { data, error } = await Cloud.client().rpc('my_threads');
+      if (error) throw error;
+      m = orderThread(data || [], o);
+    } catch (e) { console.error(e); }
+    if (!m) return openUserChat(o.other);
+    inboxTab = sideOf(m); // „Zurück“ führt in die passende Liste
+    showView('messages');
+    openThread(m);
   }
 
   // Liste im Fenster: eigene Follower/Folge ich (name leer) oder die eines fremden Profils
@@ -1562,6 +1613,7 @@ const Profile = (() => {
     const shrink = was && !viewing ? shrinkOut($('publicView'), prevKey) : null; // Rückbewegung vorbereiten, solange die Seite noch da ist
     body.classList.toggle('viewing-profile', viewing);
     body.classList.toggle('viewing-own', !!mine); // am Handy mit Logo, wie die Teil-Seite aus dem Feed
+    body.classList.toggle('viewing-item', !!itm || !!mine); // Teil-Seite (fremd oder eigen): am Handy ohne Logo
     body.classList.toggle('viewing-brand', !!brand); // sieht am Handy aus wie die Suche (ohne Logo)
     if (brand || prevKey.startsWith('#/m/')) document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === (brand ? 'search' : topTab(state.view)))); // unten gehört die Marke zur Suche
     $('publicView').hidden = !viewing;
@@ -1836,7 +1888,8 @@ const Profile = (() => {
     }
     if (opts.owner === false) c.append(img, meta); else c.append(owner, img, meta);
     const me3 = Cloud.user();
-    if (!me3 || me3.name !== rec.username) withHeart(c, kind === 'items' ? 'item' : 'outfit', rec.username, rec.id);
+    const setN = !me3 || me3.name !== rec.username ? withHeart(c, kind === 'items' ? 'item' : 'outfit', rec.username, rec.id) : null;
+    if (kind === 'items' && rec.username && rec.id) likesFor(rec.username + '/' + rec.id, (n) => (setN ? setN(n) : meta.append(likeBadge(n))));
     return c;
   }
   async function showFeed(list, grid, kind) {

@@ -267,8 +267,8 @@ document.querySelectorAll('dialog').forEach((d) => {
 
   // 1) Haptik: Reiter, Chips, Herz, Senden
   document.addEventListener('click', (e) => {
-    const t = e.target.closest && e.target.closest('.tab, .subtab, .chip, .heart-btn, .picks-btn');
-    if (t) haptic(t.classList.contains('heart-btn') || t.classList.contains('picks-btn') ? 'light' : 'select');
+    const t = e.target.closest && e.target.closest('.tab, .subtab, .chip, .heart-btn, .feed-tool');
+    if (t) haptic(t.classList.contains('heart-btn') || t.classList.contains('feed-tool') ? 'light' : 'select');
   }, true);
   document.addEventListener('submit', (e) => { if (e.target && e.target.id === 'threadForm') haptic('light'); }, true);
 
@@ -353,7 +353,7 @@ document.querySelectorAll('dialog').forEach((d) => {
 
   // 4) Fenster von unten (nur Handy): Griff oben, nach unten wegziehbar, Fenster ohne Aktion haben oben rechts ein ✕
   ['oldItemDialog', 'ordersDialog', 'peopleDialog', 'reviewsDialog', 'reviewDialog', 'reportDialog', 'interestDialog', 'counterDialog', 'backupDialog',
-    'itemDialog', 'profileDialog', 'settingsDialog', 'colorsDialog', 'legalDialog', 'resetDialog', 'welcomeDialog', 'commentMenu'].forEach((id) => {
+    'itemDialog', 'profileDialog', 'settingsDialog', 'colorsDialog', 'legalDialog', 'resetDialog', 'welcomeDialog', 'commentMenu', 'feedFilterDialog'].forEach((id) => {
     const d = $(id);
     if (!d) return;
     d.classList.add('bsheet');
