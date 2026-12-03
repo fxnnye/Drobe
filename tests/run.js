@@ -1278,6 +1278,53 @@ test('Nachricht öffnet immer denselben Direktchat, nie eine Kauf-Unterhaltung',
   }
 });
 
+test('Bestellverlauf: Klick auf eine Bestellung öffnet den Chat zu diesem Teil, sonst den Chat mit der Person', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
+  const orders = [
+    { id: 'o1', buyer: false, other: 'mara', brand: 'Supreme', name: 'Tee', amount: 90, state: 'done', at: new Date().toISOString() },
+    { id: 'o2', buyer: false, other: 'tom', brand: '', name: 'Hose', amount: 20, state: 'done', at: new Date().toISOString() },
+  ];
+  const threads = [
+    { id: 'gekauft', other: 'mara', kind: 'interest', mine: true, record_id: 'a', record_name: 'Tee' },
+    { id: 'anderes', other: 'mara', kind: 'interest', mine: false, record_id: 'b', record_name: 'Jacke' },
+    { id: 'richtig', other: 'mara', kind: 'interest', mine: false, record_id: 'c', record_name: 'Tee' },
+  ];
+  const opened = [];
+  const sb = {
+    rpc: async (name, args) => {
+      if (name === 'my_orders') return { data: orders, error: null };
+      if (name === 'my_threads') return { data: threads, error: null };
+      if (name === 'open_direct_chat') return { data: 'direkt-' + args.p_username, error: null };
+      if (name === 'thread_messages') { opened.push(args.p_interest); return { data: [], error: null }; }
+      return { data: null, error: null };
+    },
+    from: () => ({ select: () => ({}) }), channel: () => ({}), removeChannel() {}, storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
+  };
+  const click = async (n) => {
+    d.getElementById('msgOrders').click();
+    ok(await until(() => d.querySelectorAll('#ordersList .order').length === 2), 'Bestellungen fehlen');
+    d.querySelectorAll('#ordersList .order')[n].click();
+  };
+  try {
+    C.client = () => sb;
+    C.user = () => ({ id: 'me', name: 'ich' });
+    await click(0);
+    ok(await until(() => opened.includes('richtig')), 'Chat zum Teil nicht geöffnet: ' + opened);
+    ok(d.getElementById('threadWho').textContent.includes('mara'), 'Chatpartner fehlt');
+    W('Profile').leaveThread();
+    await click(1);
+    ok(await until(() => opened.includes('direkt-tom')), 'Chat mit der Person nicht geöffnet: ' + opened);
+  } finally {
+    W('Profile').leaveThread();
+    if (d.getElementById('ordersDialog').open) w.HTMLDialogElement.prototype.close.call(d.getElementById('ordersDialog'));
+    d.getElementById('ordersList').replaceChildren();
+    d.querySelector('#msgTabs .msg-tab[data-tab="buy"]').click(); // die Liste wieder wie vorher
+    C.client = client;
+    C.user = user;
+    W('showView')(view);
+  }
+});
+
 test('Nachrichtenliste: Person links, heute/gestern, Teil rechts, JAWNZ ohne leeres Kästchen', async () => {
   const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
   const ago = (n) => new Date(Date.now() - n * 864e5).toISOString();
@@ -1307,7 +1354,7 @@ test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕
     const n = d.getElementById(id);
     eq([id, n.querySelectorAll('.dlg-x').length, css(n.querySelector('.x-close')).display], [id, 1, 'none']);
   }
-  eq(css(d.querySelector('#oldItemDialog .dlg-x')).display, 'none'); // die Anzeige zum Chat hat am Handy bewusst kein ✕
+  for (const id of ['oldItemDialog', 'ordersDialog']) eq([id, css(d.querySelector('#' + id + ' .dlg-x')).display], [id, 'none']); // diese beiden haben am Handy bewusst kein ✕
   for (const id of ['threadBack', 'builderBack']) eq([id, css(d.getElementById(id)).fontSize], [id, '0px']);
   ok(d.getElementById('soClose').getAttribute('aria-label') === 'Schließen' && d.getElementById('builderBack').getAttribute('aria-label') === 'Zurück', 'Beschriftung fehlt');
 });

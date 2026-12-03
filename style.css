@@ -1867,8 +1867,8 @@ body:not(.guest) .web-lang { display: none; }
 #ordersList { display: flex; flex-direction: column; gap: 12px; } /* mehr Platz zwischen den Bestellungen */
 dialog.sheet #ordersList .member.order { padding: 14px 16px; }
 
-/* Anzeige hinter einer Unterhaltung am Handy: kein ✕ (Fenster nach unten ziehen), die Überschrift rückt direkt unter den Griff */
+/* Anzeige zum Chat und Bestellverlauf am Handy: kein ✕ (Fenster nach unten ziehen), die Überschrift rückt direkt unter den Griff */
 @media (max-width: 700px) {
-  #oldItemDialog .dlg-x { display: none; }
-  #oldItemTitle { margin-top: 0; }
+  #oldItemDialog .dlg-x, #ordersDialog .dlg-x { display: none; }
+  #oldItemTitle, #ordersDialog h2 { margin-top: 0; }
 }

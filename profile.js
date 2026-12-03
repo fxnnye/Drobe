@@ -906,10 +906,29 @@ const Profile = (() => {
           el('span', 'muted small', (o.buyer ? 'Gekauft von @' : 'Verkauft an @') + o.other + ' · ' + new Date(o.at).toLocaleDateString('de-DE')),
           el('span', 'muted small', ORDER_STATE[o.state] || o.state));
         b.append(t, el('b', 'order-price', money(o.amount)));
-        b.onclick = () => { d.close(); showView('messages'); };
+        b.onclick = () => { d.close(); openOrderChat(o); };
         box.append(b);
       }
     } catch (e) { console.error(e); message(box, 'Der Bestellverlauf konnte nicht geladen werden.', { retry: openOrders }); }
+  }
+
+  // Die Unterhaltung, in der die Bestellung vereinbart wurde: gleiche Person, gleiche Seite, gleiches Teil.
+  // Lässt sie sich nicht eindeutig finden, öffnet sich der Chat mit der Person.
+  function orderThread(list, o) {
+    const mine = list.filter((m) => m.kind === 'interest' && m.other === o.other && m.mine === !!o.buyer);
+    return mine.find((m) => m.record_name === o.name) || (mine.length === 1 ? mine[0] : null);
+  }
+  async function openOrderChat(o) {
+    let m = null;
+    try {
+      const { data, error } = await Cloud.client().rpc('my_threads');
+      if (error) throw error;
+      m = orderThread(data || [], o);
+    } catch (e) { console.error(e); }
+    if (!m) return openUserChat(o.other);
+    inboxTab = sideOf(m); // „Zurück“ führt in die passende Liste
+    showView('messages');
+    openThread(m);
   }
 
   // Liste im Fenster: eigene Follower/Folge ich (name leer) oder die eines fremden Profils
