@@ -156,3 +156,73 @@ function commentsBox(owner, id, focus) {
   load().catch((e) => console.warn('Kommentare nicht geladen', e));
   return box;
 }
+
+/* ---------- Likes und Aufrufe (Server: Migration 0068) ----------
+   Likes: Zahl der Merker eines öffentlichen Teils, sieht jeder (nie wer). Aufrufe: sieht nur der Besitzer an seinem Teil.
+   Fehlt die Migration oder ist man offline, bleibt die Zahl einfach weg. */
+const likeLabel = (n) => (n === 1 ? '1 Person hat es gemerkt' : n.toLocaleString('de-DE') + ' Personen haben es gemerkt');
+const viewLabel = (n) => (n === 1 ? '1 Aufruf' : n.toLocaleString('de-DE') + ' Aufrufe');
+// Likes vieler Teile in einer Anfrage (Feed-Karten): keys = „benutzername/teil-id“, Antwort {key: Zahl}
+async function fetchLikes(keys) {
+  const sb = Cloud.client();
+  if (!sb || !keys.length || !navigator.onLine) return null;
+  try {
+    const { data, error } = await sb.rpc('item_like_counts', { p_keys: keys.slice(0, 80) });
+    return error || !data || typeof data !== 'object' ? null : data; // null: nicht erreichbar, dann keine Zahl zeigen
+  } catch (e) { return null; }
+}
+// Sammelt Wünsche der Karten und fragt sie gemeinsam ab; show(n) wird nur bei n > 0 gerufen
+const likeQueue = [];
+function likesFor(key, show) {
+  likeQueue.push([key, show]);
+  if (likeQueue.length > 1) return;
+  setTimeout(async () => {
+    const batch = likeQueue.splice(0);
+    const got = await fetchLikes([...new Set(batch.map(([k]) => k))]);
+    for (const [k, fn] of batch) if (got && got[k] > 0) fn(got[k]);
+  }, 40);
+}
+// Kleine Zeile mit Herz und Zahl für eine Feed-Karte
+function likeBadge(n) {
+  const b = document.createElement('span');
+  b.className = 'feed-likes';
+  b.textContent = '♥ ' + n.toLocaleString('de-DE');
+  b.title = likeLabel(n);
+  b.setAttribute('data-no-i18n', '');
+  return b;
+}
+// Block auf der Teil-Seite: Likes für alle, Aufrufe nur wenn `own` (eigenes öffentliches Teil). box.bump(±1) passt die Likes nach „Merken“ an.
+function itemStatsBox(owner, id, own) {
+  const box = document.createElement('div');
+  box.className = 'item-stats';
+  box.hidden = true;
+  const likes = document.createElement('p'), views = document.createElement('p');
+  likes.className = 'item-likes'; views.className = 'item-views';
+  likes.hidden = views.hidden = true;
+  box.append(likes, views);
+  // Zeichen und Text getrennt, damit der Text für sich übersetzt werden kann
+  const SVG = {
+    heart: '<path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8 3.4 5 6.5 5c2 0 3.5 1.1 4.5 2.6h2C14 6.1 15.5 5 17.5 5c3.1 0 5 3 3.8 6.3-1.8 4.6-9.3 9.2-9.3 9.2z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+    eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  };
+  // Kleines Zeichen wie das Herz auf den Karten (gleiche Form, rot bei Likes)
+  const icon = (name) => { const s = document.createElement('span'); s.className = 'stat-ic ' + name; s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18">' + SVG[name] + '</svg>'; return s; };
+  const label = (t) => { const s = document.createElement('span'); s.textContent = t; return s; };
+  let n = 0, loaded = false;
+  const paint = () => {
+    likes.hidden = n < 1 && !own; // der Besitzer sieht auch „0 Personen“, andere nur echte Likes
+    likes.replaceChildren(...(likes.hidden ? [] : [icon('heart'), label(likeLabel(n))]));
+    box.hidden = likes.hidden && views.hidden;
+  };
+  box.bump = (d) => { if (loaded) { n = Math.max(0, n + d); paint(); } };
+  fetchLikes([owner + '/' + id]).then((got) => { if (!got) return; n = got[owner.toLowerCase() + '/' + id] || got[owner + '/' + id] || 0; loaded = true; paint(); });
+  if (own && Cloud.client() && navigator.onLine) {
+    Cloud.client().rpc('item_views', { p_id: id }).then((r) => {
+      if (r.error || r.data == null) return;
+      views.replaceChildren(icon('eye'), label(viewLabel(Number(r.data))));
+      views.hidden = false;
+      box.hidden = false;
+    }, () => {});
+  }
+  return box;
+}

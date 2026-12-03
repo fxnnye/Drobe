@@ -1582,6 +1582,7 @@ test('Eigenes Teil: am Handy eine Seite wie bei anderen mit „Bearbeiten“ unt
     shut(); // Rest eines früheren Tests
     P.showOwnItem(rec); await wait();
     eq([w.location.hash, d.getElementById('itemDialog').open, d.body.classList.contains('viewing-own')], ['#/t/eigenes1', false, true]);
+    ok(d.body.classList.contains('viewing-item'), 'Teil-Seite ohne viewing-item'); // Klasse, mit der das Logo am Handy verschwindet
     const view = d.getElementById('publicView'), bar = d.getElementById('buyBar');
     eq([view.querySelector('.item-name').textContent, [...view.querySelectorAll('.item-sub span')].map((n) => n.textContent), !!view.querySelector('.pub-back')], ['Jacke', ['Yeezy', 'XL', 'Gut'], true]);
     eq([[...bar.querySelectorAll('.btn')].map((b) => b.textContent), w.getComputedStyle(bar).position], [['Bearbeiten'], 'fixed']);
@@ -1591,7 +1592,7 @@ test('Eigenes Teil: am Handy eine Seite wie bei anderen mit „Bearbeiten“ unt
     eq([d.getElementById('itemDialog').open, d.getElementById('itemDialog').classList.contains('viewing')], [true, false]);
     shut(); await wait();
     w.history.back(); await wait();
-    eq([view.hidden, d.body.classList.contains('viewing-own')], [true, false]);
+    eq([view.hidden, d.body.classList.contains('viewing-own'), d.body.classList.contains('viewing-item')], [true, false, false]);
     frame.style.width = '1000px'; await wait();
     P.showOwnItem(rec); await wait();
     eq([w.location.hash, d.getElementById('itemDialog').open], ['', true]);
@@ -1755,6 +1756,15 @@ test('Kommentar schreiben: leer geht nicht, Enter sendet, Antworten setzt den Na
     ok(await until(() => box.querySelectorAll('.com').length === 2), 'neuer Kommentar fehlt');
     eq(server.calls.find(([n]) => n === 'add_item_comment')[1], { p_username: 'mara', p_id: 'a', p_body: '@mara  sehr schön' });
     eq([input.value, send.disabled, box.querySelector('.com-empty').hidden], ['', true, true]);
+  });
+});
+test('Handy: die drei Punkte stehen rechts am Rand der Kommentar-Zeile', async () => {
+  const server = commentServer([{ user: 'mara', body: 'schön', can_delete: true }]);
+  await withComments(server, ich, async (box) => {
+    ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
+    const more = box.querySelector('.com-more');
+    const a = more.getBoundingClientRect(), r = box.querySelector('.com').getBoundingClientRect();
+    ok(a.right > r.right - 12, 'drei Punkte stehen nicht rechts: ' + Math.round(a.right) + ' von ' + Math.round(r.right));
   });
 });
 test('Kommentar löschen fragt vorher nach', async () => {
@@ -1977,6 +1987,130 @@ test('Fremdes Teil: Kaufen nur bei „Zum Verkauf“, sonst nur eine Nachricht z
     if (w.location.hash) { w.history.replaceState(null, '', w.location.pathname + w.location.search); w.dispatchEvent(new w.HashChangeEvent('hashchange')); }
     W('showView')('feed'); frame.style.width = width; await wait();
   }
+});
+
+test('Bewertungen am Handy wie Kommentare (Profilbild, Name, Sterne), am Computer wie bisher', async () => {
+  const d = frame.contentDocument, w = frame.contentWindow, C = W('Cloud'), client = C.client, current = C.user, width = frame.style.width;
+  const chain = () => new Proxy(function () {}, { get: (t, k) => (k === 'then' ? (res) => res({ data: null, error: null }) : chain()), apply: () => chain() });
+  const sb = {
+    rpc: async (n) => {
+      if (n === 'public_profile') return { data: { username: 'revi', items: [], outfits: [], showcase: [], followers: 0 }, error: null };
+      if (n === 'user_reviews') return { data: { count: 1, avg: 4, items: [{ from: 'mara', rating: 4, comment: 'alles super', at: '2026-11-30T10:00:00Z' }] }, error: null };
+      return { data: null, error: null };
+    },
+    from: () => chain(), storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
+  };
+  const dialog = d.getElementById('reviewsDialog');
+  const open = async (px) => {
+    frame.style.width = px; await new Promise((r) => setTimeout(r, 150));
+    [...d.querySelectorAll('#publicView .me-social button')].pop().click();
+    ok(await until(() => dialog.open && dialog.querySelector('.rev-item')), 'Bewertung fehlt');
+    return dialog.querySelector('.rev-item');
+  };
+  try {
+    C.client = () => sb; C.user = () => null;
+    w.location.hash = '#/u/revi';
+    ok(await until(() => d.querySelectorAll('#publicView .me-social button').length === 3), 'Profil fehlt');
+    const phone = await open('390px');
+    eq([!!phone.querySelector('.com-face .avatar'), phone.querySelector('.com-user').textContent, phone.querySelector('.com-text .rev-stars').textContent, phone.querySelector('.rev-body').textContent],
+      [true, 'mara', '★★★★☆', 'alles super']);
+    dialog.close();
+    const desk = await open('1100px');
+    eq([!!desk.querySelector('.avatar'), desk.querySelector('.rev-text').textContent], [false, 'alles super']);
+  } finally { dialog.close(); frame.style.width = width; C.client = client; C.user = current; w.location.hash = ''; await until(() => d.getElementById('publicView').hidden); }
+});
+
+/* ---------- Likes und Aufrufe ---------- */
+group('Likes und Aufrufe');
+// Gespielter Server wie Migration 0068: Likes für jeden, Aufrufe nur für den Besitzer
+function statsServer(likes, views, opts = {}) {
+  const calls = [];
+  return { calls, sb: { rpc: async (name, args) => {
+    calls.push([name, args]);
+    if (opts.fail) return { data: null, error: { message: 'function does not exist' } };
+    if (name === 'item_like_counts') return { data: Object.fromEntries(args.p_keys.filter((k) => likes[k]).map((k) => [k, likes[k]])), error: null };
+    if (name === 'item_views') return { data: views, error: null };
+    return { data: null, error: null };
+  } } };
+}
+async function withStats(server, user, fn) {
+  const w = frame.contentWindow, C = W('Cloud'), client = C.client, current = C.user;
+  try { C.client = () => server.sb; C.user = () => user; await fn(w); } finally { C.client = client; C.user = current; }
+}
+test('Kein Hinweis „So sehen andere dein …“ mehr, weder am Teil noch am Profil', async () => {
+  const code = await (await frame.contentWindow.fetch('profile.js')).text();
+  ok(!/So sehen andere dein (Teil|Profil)/.test(code), 'Hinweis ist noch da');
+});
+test('Likes-Text: eine Person, viele Personen, Aufrufe', () => {
+  eq([W('likeLabel')(1), W('likeLabel')(1234), W('viewLabel')(1), W('viewLabel')(7)], ['1 Person hat es gemerkt', '1.234 Personen haben es gemerkt', '1 Aufruf', '7 Aufrufe']);
+});
+test('Fremdes Teil: Likes als Zahl, aber keine Aufrufe und kein Aufruf-Abruf', async () => {
+  const server = statsServer({ 'mara/a': 3 }, 99);
+  await withStats(server, { id: 'me', name: 'ich' }, async () => {
+    const box = W('itemStatsBox')('mara', 'a', false);
+    ok(await until(() => !box.hidden), 'Likes fehlen');
+    eq(box.querySelector('.item-likes').textContent, '3 Personen haben es gemerkt');
+    eq(box.querySelector('.item-views').hidden, true);
+    ok([...box.children].every((p) => p.hidden || !p.textContent.includes('Aufruf')), 'Aufrufe sichtbar');
+    ok(!server.calls.some(([n]) => n === 'item_views'), 'Aufrufe wurden abgefragt');
+    box.bump(1);
+    eq(box.querySelector('.item-likes').textContent, '4 Personen haben es gemerkt');
+  });
+});
+test('Gast sieht Likes (ohne Anmeldung)', async () => {
+  await withStats(statsServer({ 'mara/a': 1 }, 0), null, async () => {
+    const box = W('itemStatsBox')('mara', 'a', false);
+    ok(await until(() => !box.hidden), 'Likes fehlen');
+    eq(box.querySelector('.item-likes').textContent, '1 Person hat es gemerkt');
+  });
+});
+test('Eigenes Teil: Likes und Aufrufe mit Hinweis, dass nur du sie siehst', async () => {
+  const server = statsServer({ 'ich/a': 2 }, 12);
+  await withStats(server, { id: 'me', name: 'ich' }, async () => {
+    const box = W('itemStatsBox')('ich', 'a', true);
+    ok(await until(() => !box.querySelector('.item-views').hidden), 'Aufrufe fehlen');
+    eq(box.querySelector('.item-views').textContent, '12 Aufrufe');
+    eq(box.querySelector('.item-likes').textContent, '2 Personen haben es gemerkt');
+    eq(server.calls.find(([n]) => n === 'item_views')[1], { p_id: 'a' });
+  });
+});
+test('Eigenes Teil ohne Likes: Besitzer sieht „0 Personen“, Fremde sehen nichts', async () => {
+  await withStats(statsServer({}, 3), { id: 'me', name: 'ich' }, async () => {
+    const mine = W('itemStatsBox')('ich', 'a', true), other = W('itemStatsBox')('mara', 'a', false);
+    ok(await until(() => !mine.querySelector('.item-views').hidden), 'Aufrufe fehlen');
+    eq(mine.querySelector('.item-likes').textContent, '0 Personen haben es gemerkt');
+    await new Promise((r) => setTimeout(r, 120));
+    eq(other.hidden, true);
+  });
+});
+test('Ohne Likes und ohne Aufrufe-Funktion bleibt der Block weg', async () => {
+  await withStats(statsServer({}, 0, { fail: true }), { id: 'me', name: 'ich' }, async () => {
+    const box = W('itemStatsBox')('ich', 'a', true);
+    await new Promise((r) => setTimeout(r, 120));
+    eq(box.hidden, true);
+  });
+});
+test('Feed-Karten: Likes aller Karten in einer Anfrage, Karte ohne Likes zeigt nichts', async () => {
+  const server = statsServer({ 'mara/a': 5 }, 0);
+  await withStats(server, null, async (w) => {
+    const metas = [w.document.createElement('div'), w.document.createElement('div')];
+    W('likesFor')('mara/a', (n) => metas[0].append(W('likeBadge')(n)));
+    W('likesFor')('mara/b', (n) => metas[1].append(W('likeBadge')(n)));
+    ok(await until(() => metas[0].children.length === 1), 'Likes fehlen');
+    eq(metas[0].textContent, '♥ 5');
+    eq(metas[1].children.length, 0);
+    eq(server.calls.filter(([n]) => n === 'item_like_counts').length, 1);
+  });
+});
+test('Migration 0068: Likes ohne Namen für alle, Aufrufe nur für den Besitzer, Besitzer und Doppeltes zählen nicht', async () => {
+  const sql = await text('supabase/migrations/0068_likes_und_aufrufe.sql');
+  ok(/grant execute on function public\.item_like_counts\(text\[\]\) to anon, authenticated/.test(sql), 'Likes nicht für alle');
+  ok(/revoke all on function public\.item_views\(text\) from public, anon/.test(sql), 'Aufrufe für Gäste offen');
+  ok(/v\.owner_id = auth\.uid\(\)/.test(sql), 'Aufrufe nicht auf Besitzer beschränkt');
+  ok(/target = me then return/.test(sql), 'eigene Aufrufe zählen');
+  ok(/on conflict do nothing;\s*get diagnostics n = row_count/.test(sql), 'Tagessperre fehlt');
+  ok(!/jsonb_build_object\([^)]*user_id/.test(sql.split('item_like_counts')[1].split('item_views')[0]), 'Likes geben Namen preis');
+  ok(/revoke all on public\.item_view_totals from anon, authenticated/.test(sql), 'Zähler offen lesbar');
 });
 
 /* ---------- Lauf ---------- */

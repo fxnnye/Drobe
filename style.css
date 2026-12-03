@@ -1117,8 +1117,8 @@ input[type=checkbox], input[type=radio] { margin: 0; }
 @media (max-width: 700px) { .not-feed:not(.guest, .viewing-own) .top h1 { display: none; } } /* am Computer und für Besucher bleibt das Logo oben */
 /* Am Handy bleibt von der Kopfzeile nur der Streifen für die Statusleiste; die untere Leiste gehört zur Kopfzeile und muss bleiben */
 @media (max-width: 700px) {
-  .not-feed:not(.guest, .viewing-own) .top, .viewing-brand:not(.guest) .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
-  .viewing-brand:not(.guest) .top h1 { display: none; } /* Markenseite wie die Suche */
+  .not-feed:not(.guest, .viewing-own) .top, .viewing-brand:not(.guest) .top, .viewing-item:not(.guest) .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
+  .viewing-brand:not(.guest) .top h1, .viewing-item:not(.guest) .top h1 { display: none; } /* Marken- und Teil-Seite wie die Suche: ohne Logo */
 }
 /* Feed am Handy: ohne Schriftzug, die Reiter „Für dich / Outfits“ stehen ganz oben (Besucher behalten Logo und Anmelden) */
 @media (max-width: 700px) {
@@ -1273,10 +1273,12 @@ html, body, input, textarea, select { touch-action: pan-x pan-y; }
 .rev-item { padding: 12px 0; border-bottom: 1px solid var(--gray-hover); }
 .rev-stars { letter-spacing: 2px; }
 .rev-text { margin: 4px 0 0; overflow-wrap: anywhere; }
+.rev-item.com .com-main { padding-right: 0; } /* ohne drei Punkte */
+.rev-item.com .com-meta { margin-top: var(--s-1); }
+.rev-item.com .com-user + * { margin-left: var(--s-1); }
 
-/* Hinweis „So sehen andere dein Profil“ rechts neben Zurück */
+/* Zurück-Knopf auf öffentlichen Seiten */
 .pub-back { display: inline-flex; vertical-align: middle; }
-.pub-banner-inline { display: inline-block; vertical-align: middle; margin: 4px 0 16px 10px; padding: 8px 14px; }
 
 /* Listen-Fenster (Follower, Folge ich, Bewertungen): wie die anderen Fenster, nur hoch */
 dialog.sheet { width: min(440px, 92vw); height: 88vh; height: 88dvh; max-height: none; margin: auto; overflow: hidden; }
@@ -1826,15 +1828,15 @@ body:not(.guest) .web-lang { display: none; }
 .com-count { font-weight: 400; }
 .com-all { justify-self: start; }
 .com-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
-.com { display: flex; gap: var(--s-2); align-items: flex-start; }
+.com { position: relative; display: flex; gap: var(--s-2); align-items: flex-start; }
 .com-face { flex: none; padding: 0; border: 0; background: none; cursor: pointer; }
 .com-face .avatar { width: 32px; height: 32px; font-size: 14px; }
-.com-main { min-width: 0; }
+.com-main { min-width: 0; flex: 1; padding-right: 30px; } /* Drei Punkte stehen rechts am Rand der Zeile */
 .com-text { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .com-user { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .com-meta { display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: center; font-size: 12px; }
 .com-action { min-height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
-.com-more { min-width: 32px; min-height: 28px; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; letter-spacing: 1px; cursor: pointer; }
+.com-more { position: absolute; top: 0; right: 0; display: flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; min-height: 0; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; letter-spacing: 1px; cursor: pointer; }
 .com-focus { background: var(--gray); border-radius: 12px; padding: var(--s-2); margin: 0 calc(-1 * var(--s-2)); }
 #commentMenu { width: min(340px, 92vw); }
 #commentMenu form { display: grid; gap: var(--s-2); }
@@ -1850,3 +1852,17 @@ body:not(.guest) .web-lang { display: none; }
   body.kb-open:has(#publicView:not([hidden]) .item-page[data-buy]) .buy-bar { display: none; }
   #commentMenu { width: 100%; }
 }
+
+/* Likes und Aufrufe */
+.item-stats { margin: 8px 0 0; display: grid; gap: 2px; }
+.item-stats p { margin: 0; font-size: 14px; }
+.feed-card .meta .feed-likes { display: block; margin-top: 4px; font-size: 13px; color: var(--muted, #666); }
+.heart-btn.has-n { width: auto; min-width: 36px; padding: 0 11px 0 9px; gap: 5px; border-radius: 18px; font: inherit; font-size: 14px; font-weight: 600; }
+.heart-btn .heart-n { line-height: 1; }
+.item-stats p { display: flex; align-items: center; gap: 7px; }
+.item-stats .stat-ic { display: inline-flex; }
+.item-stats .stat-ic.heart { color: var(--red); }
+.item-stats .stat-ic.eye { color: var(--muted, #666); }
+.item-stats p[hidden] { display: none; }
+#ordersList { display: flex; flex-direction: column; gap: 12px; } /* mehr Platz zwischen den Bestellungen */
+dialog.sheet #ordersList .member.order { padding: 14px 16px; }

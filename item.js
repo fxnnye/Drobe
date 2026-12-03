@@ -114,6 +114,7 @@ function buildItemView(it) {
   if (it.note) v.append(noteBlock(it.note));
   if (Array.isArray(it.history) && it.history.length) v.append(ownHistory(it));
   const me = Cloud.user();
+  if (me && visOf(it) !== 'private') v.insertBefore(itemStatsBox(me.name, it.id, true), dl); // Likes und Aufrufe
   if (me) v.append(commentsBox(me.name, it.id));
 }
 // Verlauf: wer das Teil vor mir hatte (bei gekauften Teilen)
