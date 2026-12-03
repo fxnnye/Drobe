@@ -713,19 +713,10 @@ const Profile = (() => {
     if (!r) return message(list, 'Die Bewertungen konnten nicht geladen werden.');
     if (!r.count) return list.append(el('p', 'muted', 'Noch keine Bewertungen.'));
     $('revSummary').textContent = ratingText(r);
-    const phone = matchMedia('(max-width: 700px)').matches;
-    for (const x of r.items) list.append(phone ? reviewRow(x, d) : reviewLine(x));
+    for (const x of r.items) list.append(reviewRow(x, d));
   }
   const reviewDate = (x) => new Date(x.at).toLocaleDateString('de-DE');
-  // Computer: Sterne, „von Name · Datum“, darunter der Text
-  function reviewLine(x) {
-    const row = el('div', 'rev-item');
-    row.append(el('b', 'rev-stars', stars(x.rating)));
-    row.append(el('span', 'muted small', ' von ' + x.from + ' · ' + reviewDate(x)));
-    if (x.comment) row.append(el('p', 'rev-text', x.comment));
-    return row;
-  }
-  // Handy: wie ein Kommentar, mit Profilbild; oben Name und Sterne, darunter der Text und das Datum
+  // Wie ein Kommentar, mit Profilbild; oben Name und Sterne, darunter der Text und das Datum
   function reviewRow(x, d) {
     const raw = (node) => { node.setAttribute('data-no-i18n', ''); return node; };
     const open = () => { d.close(); location.hash = '#/u/' + x.from; };
