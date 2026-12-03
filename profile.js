@@ -104,7 +104,6 @@ const Profile = (() => {
   async function render(name) {
     const box = $('publicView');
     box.replaceChildren();
-    box.classList.remove('has-inline-banner');
     const fromAdmin = new URLSearchParams(location.search).get('verwaltung') === name; // aus admin.html geöffnet: Zurück führt dorthin
     const back = el('button', 'btn pub-back back-btn', fromAdmin ? 'Zurück zur Verwaltung' : Cloud.user() ? 'Zurück' : 'Zur Startseite');
     back.type = 'button';
@@ -131,7 +130,6 @@ const Profile = (() => {
 
     const me = Cloud.user();
     const own = !!me && me.name === data.username;
-    if (me && me.name === data.username) { const ban = el('span', 'pub-banner pub-banner-inline', 'So sehen andere dein Profil.'); back.after(ban); box.classList.add('has-inline-banner'); }
     const cnt = (k, one, many) => k + ' ' + (k === 1 ? one : many);
     const head = el('div', 'me-head');
     const av = el('span', 'avatar');
@@ -519,7 +517,6 @@ const Profile = (() => {
     const own = !!me && me.name === data.username;
     logView('item', data.username, id);
     const askLogin = () => Cloud.showAuth(false);
-    if (own) box.append(el('p', 'pub-banner own-item-hint', 'So sehen andere dein Teil.'));
 
     const page = el('div', 'item-page');
     const photo = el('div', 'item-photo');

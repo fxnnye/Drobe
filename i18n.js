@@ -190,7 +190,6 @@ Object.assign(I18N.en, {
     'Teile in diesem Outfit': 'Items in this outfit', 'Die Teile dieses Outfits sind nicht öffentlich.': 'The items in this outfit are not public.',
     'Zum Ansehen von Profilen brauchst du eine Internetverbindung.': 'You need an internet connection to view profiles.',
     'Das Profil konnte nicht geladen werden.': 'The profile could not be loaded.', 'Dieses Profil gibt es nicht.': 'This profile does not exist.',
-    'So sehen andere dein Profil.': 'This is how others see your profile.', 'So sehen andere dein Teil.': 'This is how others see your item.',
     'Hier ist noch nichts öffentlich.': 'Nothing is public here yet.', 'Nichts in dieser Kategorie.': 'Nothing in this category.', 'Keine öffentlichen Outfits.': 'No public outfits.',
     'Zum Ansehen brauchst du eine Internetverbindung.': 'You need an internet connection to view this.', 'Das Outfit konnte nicht geladen werden.': 'The outfit could not be loaded.',
     'Dieses Outfit ist nicht mehr verfügbar.': 'This outfit is no longer available.', 'Das Teil konnte nicht geladen werden.': 'The item could not be loaded.',
