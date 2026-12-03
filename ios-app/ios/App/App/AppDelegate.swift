@@ -100,6 +100,18 @@ final class JawnzPush: NSObject, WKScriptMessageHandler, UNUserNotificationCente
             if self?.holdPage == true && scroll.contentOffset != .zero { scroll.contentOffset = .zero }
         }
         attached = true
+        // Hat die Seite ihr Erscheinungsbild schon gesetzt, bevor die Brücke stand, wird es hier nachgeholt
+        wv.evaluateJavaScript("document.documentElement.dataset.theme || ''") { [weak self] mode, _ in
+            if let m = mode as? String { self?.applyAppearance(m) }
+        }
+    }
+
+    // Statusleiste (Uhrzeit, Akku) passend zur in der App gewählten Ansicht; ohne Wahl gilt die Einstellung des iPhones
+    private func applyAppearance(_ mode: String) {
+        DispatchQueue.main.async {
+            let style: UIUserInterfaceStyle = mode == "light" ? .light : mode == "dark" ? .dark : .unspecified
+            self.bridgeWebView()?.window?.overrideUserInterfaceStyle = style
+        }
     }
 
     private func js(_ code: String) {
@@ -132,6 +144,8 @@ final class JawnzPush: NSObject, WKScriptMessageHandler, UNUserNotificationCente
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let cmd = body["cmd"] as? String else { return }
         switch cmd {
+        case "theme":
+            applyAppearance((body["mode"] as? String) ?? "")
         case "chatInput":
             holdPage = (body["on"] as? Bool) ?? false
             bridgeWebView()?.scrollView.contentOffset = .zero

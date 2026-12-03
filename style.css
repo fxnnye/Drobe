@@ -1874,24 +1874,7 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
   #oldItemDialog:focus, #ordersDialog:focus { outline: none; } /* ohne ✕ bekommt das Fenster selbst den Fokus: kein blauer Rahmen */
 }
 
-/* Handy, ohne Kopfzeile: alle Seiten beginnen unter der Statusleiste, mit etwas Luft. Reiterzeilen sind 40 px hoch.
-   Nicht die Inhalte in den Streifen der Statusleiste schieben: er deckt sie sonst oben ab. */
-@media (max-width: 700px) {
-  body:not(.guest, .viewing-own, .viewing-item):is(.not-feed, :not(.viewing-profile)) .top { padding-top: env(safe-area-inset-top, 0px); }
-  body:not(.guest, .viewing-own, .viewing-item):is(.not-feed, :not(.viewing-profile)) main { padding-top: var(--s-1); }
-  body:not(.guest, .not-feed, .viewing-profile) .feed-top { margin-bottom: var(--s-4); }
-  body:not(.guest, .not-feed, .viewing-profile) .feed-top #feedSwitch .chip { height: 40px; min-height: 40px; }
-  body:not(.guest) #msgTabs .msg-tab { height: 40px; padding-top: 0; padding-bottom: 0; }
-  body:not(.guest) #msgTabs .msg-orders { width: 40px; height: 40px; min-height: 40px; margin-bottom: 0; }
-  body:not(.guest) #view-add .add-bar { min-height: 40px; }
-  body:not(.guest) #view-add .add-close { bottom: -2px; }
-  body:not(.guest) #view-search .so-head { margin-top: 4px; }
-  body:not(.guest) #meBar .me-head, body:not(.guest).not-feed:not(.viewing-own, .viewing-item) #publicView .me-head { padding-top: 2px; }
-  body:not(.guest).not-feed:not(.viewing-own, .viewing-item) #publicView { padding-top: 0; }
-  body:not(.guest) #threadPane .thread-head { padding-top: 0; }
-}
-
-/* Handy: Schrift eine Stufe größer, der Verkäufer auf der Teil-Seite ohne grauen Kasten */
+/* Handy: Schrift eine Stufe größer */
 @media (max-width: 700px) {
   #feedSwitch .chip, #msgTabs .msg-tab { font-size: 17px; }
   .feed-owner { font-size: 14px; }
@@ -1899,8 +1882,6 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
   .feed-card .meta .sub-line { font-size: 14px; }
   .feed-card .meta .feed-price { font-size: 16px; }
   .item-info .item-sub { font-size: 16px; }
-  .item-info .seller, .item-info .seller:active { background: none; padding: var(--s-2) 0; }
-  .item-info .seller .avatar { background-color: var(--gray); }
   .item-info .seller-name b { font-size: 17px; }
   .item-info .seller .seller-rating { font-size: 15px; }
   .item-info .item-fact { font-size: 16px; padding: 14px 0; }
