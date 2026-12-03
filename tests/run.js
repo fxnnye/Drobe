@@ -1307,6 +1307,7 @@ test('Handy: Fenster kommen von unten, Zurück ist ein Pfeil, Schließen ein ✕
     const n = d.getElementById(id);
     eq([id, n.querySelectorAll('.dlg-x').length, css(n.querySelector('.x-close')).display], [id, 1, 'none']);
   }
+  eq(css(d.querySelector('#oldItemDialog .dlg-x')).display, 'none'); // die Anzeige zum Chat hat am Handy bewusst kein ✕
   for (const id of ['threadBack', 'builderBack']) eq([id, css(d.getElementById(id)).fontSize], [id, '0px']);
   ok(d.getElementById('soClose').getAttribute('aria-label') === 'Schließen' && d.getElementById('builderBack').getAttribute('aria-label') === 'Zurück', 'Beschriftung fehlt');
 });
@@ -1602,7 +1603,7 @@ test('Eigenes Teil: am Handy eine Seite wie bei anderen mit „Bearbeiten“ unt
     frame.style.width = width; list.splice(list.indexOf(rec), 1); await wait();
   }
 });
-test('Anzeige-Fenster zum Chat: Foto füllt die Kachel, ✕ steht oben rechts', async () => {
+test('Anzeige-Fenster zum Chat am Handy: Foto füllt die Kachel, kein ✕, Überschrift direkt unter dem Griff', async () => {
   const w = frame.contentWindow, d = w.document, width = frame.style.width, dlg = d.getElementById('oldItemDialog'), box = d.getElementById('oldItemBody');
   const wait = () => new Promise((r) => setTimeout(r, 500));
   try {
@@ -1611,8 +1612,9 @@ test('Anzeige-Fenster zum Chat: Foto füllt die Kachel, ✕ steht oben rechts', 
     ph.className = 'item-photo'; ph.append(img); box.replaceChildren(ph);
     dlg.showModal(); await wait();
     eq(Math.round(img.offsetHeight), Math.round(ph.clientHeight));
-    const x = dlg.querySelector('.dlg-x');
-    ok(x.offsetLeft > dlg.clientWidth / 2, '✕ steht links: ' + x.offsetLeft);
+    eq(w.getComputedStyle(dlg.querySelector('.dlg-x')).display, 'none');
+    const gap = d.getElementById('oldItemTitle').getBoundingClientRect().top - dlg.getBoundingClientRect().top;
+    ok(gap < 50, 'Überschrift steht zu tief: ' + Math.round(gap));
   } finally { if (dlg.open) w.HTMLDialogElement.prototype.close.call(dlg); box.replaceChildren(); frame.style.width = width; await wait(); }
 });
 test('Abgleich: weitere Fotos hochladen, entfernen, auf neuem Gerät holen, mit dem Teil löschen', () => withPhotoApp(async ({ w }) => {
@@ -1758,13 +1760,15 @@ test('Kommentar schreiben: leer geht nicht, Enter sendet, Antworten setzt den Na
     eq([input.value, send.disabled, box.querySelector('.com-empty').hidden], ['', true, true]);
   });
 });
-test('Handy: die drei Punkte stehen rechts am Rand der Kommentar-Zeile', async () => {
+test('Handy: die drei Punkte stehen rechts am Rand, auf Höhe des Profilbilds', async () => {
   const server = commentServer([{ user: 'mara', body: 'schön', can_delete: true }]);
   await withComments(server, ich, async (box) => {
     ok(await until(() => box.querySelector('.com-more')), 'drei Punkte fehlen');
     const more = box.querySelector('.com-more');
     const a = more.getBoundingClientRect(), r = box.querySelector('.com').getBoundingClientRect();
     ok(a.right > r.right - 12, 'drei Punkte stehen nicht rechts: ' + Math.round(a.right) + ' von ' + Math.round(r.right));
+    const f = box.querySelector('.com-face').getBoundingClientRect();
+    ok(Math.abs((a.top + a.bottom) / 2 - (f.top + f.bottom) / 2) <= 2, 'drei Punkte nicht auf Höhe des Profilbilds: ' + [a.top, a.bottom, f.top, f.bottom].map(Math.round));
   });
 });
 test('Kommentar löschen fragt vorher nach', async () => {
