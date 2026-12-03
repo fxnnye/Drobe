@@ -862,6 +862,9 @@ const Profile = (() => {
     } catch (e) { console.error(e); message(box, 'Die Liste konnte nicht geladen werden.', { retry: () => loadPeople(which, box) }); }
   }
 
+  // Marke und Name eines Teils; steht die Marke schon vorn im Namen, nicht doppelt („Supreme Supreme …“)
+  const brandName = (it) => [it.brand && it.name && it.name.toLowerCase().startsWith(it.brand.toLowerCase()) ? '' : it.brand, it.name].filter(Boolean).join(' ');
+
   // Die alte Anzeige hinter einer Unterhaltung, auch nach Verkauf und Übergabe
   async function showOldItem(it) {
     const d = $('oldItemDialog'), box = $('oldItemBody');
@@ -869,8 +872,7 @@ const Profile = (() => {
     box.replaceChildren();
     const ph = el('div', 'item-photo');
     box.append(ph);
-    const twice = it.brand && it.name && it.name.toLowerCase().startsWith(it.brand.toLowerCase()); // „Supreme Supreme …“ vermeiden
-    box.append(el('h3', 'item-name', [twice ? '' : it.brand, it.name].filter(Boolean).join(' ') || 'Teil'));
+    box.append(el('h3', 'item-name', brandName(it) || 'Teil'));
     if (it.amount != null) box.append(el('p', 'item-price', money(it.amount)));
     const facts = el('dl', 'item-facts');
     for (const [k, v] of [['Größe', it.size], ['Zustand', it.cond], ['Farbe', it.color], ['Kategorie', it.category], ['Seltenheit', it.rarity && it.rarity !== 'Alltag' ? it.rarity : ''], ['Verkäufer', it.seller ? '@' + it.seller : ''], ['Status', ORDER_STATE_OLD[it.state] || '']]) {
@@ -902,7 +904,7 @@ const Profile = (() => {
         const b = el('button', 'member order');
         b.type = 'button';
         const t = el('span', 'order-text');
-        t.append(el('b', null, [o.brand, o.name].filter(Boolean).join(' ')),
+        t.append(el('b', null, brandName(o)),
           el('span', 'muted small', (o.buyer ? 'Gekauft von @' : 'Verkauft an @') + o.other + ' · ' + new Date(o.at).toLocaleDateString('de-DE')),
           el('span', 'muted small', ORDER_STATE[o.state] || o.state));
         b.append(t, el('b', 'order-price', money(o.amount)));

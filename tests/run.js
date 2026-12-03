@@ -1282,7 +1282,7 @@ test('Bestellverlauf: Klick auf eine Bestellung öffnet den Chat zu diesem Teil,
   const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
   const orders = [
     { id: 'o1', buyer: false, other: 'mara', brand: 'Supreme', name: 'Tee', amount: 90, state: 'done', at: new Date().toISOString() },
-    { id: 'o2', buyer: false, other: 'tom', brand: '', name: 'Hose', amount: 20, state: 'done', at: new Date().toISOString() },
+    { id: 'o2', buyer: false, other: 'tom', brand: 'Levi', name: 'Levi Hose', amount: 20, state: 'done', at: new Date().toISOString() },
   ];
   const threads = [
     { id: 'gekauft', other: 'mara', kind: 'interest', mine: true, record_id: 'a', record_name: 'Tee' },
@@ -1309,6 +1309,7 @@ test('Bestellverlauf: Klick auf eine Bestellung öffnet den Chat zu diesem Teil,
     C.client = () => sb;
     C.user = () => ({ id: 'me', name: 'ich' });
     await click(0);
+    eq([...d.querySelectorAll('#ordersList .order-text b')].map((b) => b.textContent), ['Supreme Tee', 'Levi Hose']); // Marke nie doppelt
     ok(await until(() => opened.includes('richtig')), 'Chat zum Teil nicht geöffnet: ' + opened);
     ok(d.getElementById('threadWho').textContent.includes('mara'), 'Chatpartner fehlt');
     W('Profile').leaveThread();
