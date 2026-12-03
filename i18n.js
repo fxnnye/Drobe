@@ -285,7 +285,7 @@ const I18N_PATTERNS = {
     [/^(\d+) Teile aus diesem Outfit wurden aus dem Schrank gelöscht\.$/, '$1 items of this outfit were deleted from the closet.'],
     [/^(\d+) gekaufte Teile sind jetzt in deinem Kleiderschrank$/, '$1 bought items are now in your closet'],
     [/^(\d+) Teile und (\d+) Outfits hinzugefügt$/, '$1 items and $2 outfits added'],
-    [/^Bewertungen von (.+)$/, 'Reviews of $1'], [/^Bewertung für (.+)$/, 'Review for $1'],
+    [/^(\d) von 5 Sternen$/, '$1 out of 5 stars'], [/^Bewertungen von (.+)$/, 'Reviews of $1'], [/^Bewertung für (.+)$/, 'Review for $1'],
     [/^Preis (.+)\. Du kannst höchstens 25 % darunter bieten, mindestens (.+)\.$/, 'Price $1. You can offer at most 25 % below, at least $2.'],
     [/^Dein Angebot darf höchstens 25 % unter dem Preis liegen \(mindestens (.+)\)\.$/, 'Your offer may be at most 25 % below the price (at least $1).'],
     [/^Interesse an deinem „(.*)“$/, 'Interest in your “$1”'], [/^Interesse an „(.*)“$/, 'Interest in “$1”'],

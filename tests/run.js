@@ -1944,6 +1944,37 @@ test('Fremdes Teil: Kaufen nur bei „Zum Verkauf“, sonst nur eine Nachricht z
   }
 });
 
+test('Bewertungen am Handy wie Kommentare (Profilbild, Name, Sterne), am Computer wie bisher', async () => {
+  const d = frame.contentDocument, w = frame.contentWindow, C = W('Cloud'), client = C.client, current = C.user, width = frame.style.width;
+  const chain = () => new Proxy(function () {}, { get: (t, k) => (k === 'then' ? (res) => res({ data: null, error: null }) : chain()), apply: () => chain() });
+  const sb = {
+    rpc: async (n) => {
+      if (n === 'public_profile') return { data: { username: 'revi', items: [], outfits: [], showcase: [], followers: 0 }, error: null };
+      if (n === 'user_reviews') return { data: { count: 1, avg: 4, items: [{ from: 'mara', rating: 4, comment: 'alles super', at: '2026-11-30T10:00:00Z' }] }, error: null };
+      return { data: null, error: null };
+    },
+    from: () => chain(), storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
+  };
+  const dialog = d.getElementById('reviewsDialog');
+  const open = async (px) => {
+    frame.style.width = px; await new Promise((r) => setTimeout(r, 150));
+    [...d.querySelectorAll('#publicView .me-social button')].pop().click();
+    ok(await until(() => dialog.open && dialog.querySelector('.rev-item')), 'Bewertung fehlt');
+    return dialog.querySelector('.rev-item');
+  };
+  try {
+    C.client = () => sb; C.user = () => null;
+    w.location.hash = '#/u/revi';
+    ok(await until(() => d.querySelectorAll('#publicView .me-social button').length === 3), 'Profil fehlt');
+    const phone = await open('390px');
+    eq([!!phone.querySelector('.com-face .avatar'), phone.querySelector('.com-user').textContent, phone.querySelector('.com-text').textContent, phone.querySelector('.com-meta .rev-stars').textContent],
+      [true, 'mara', 'mara alles super', '★★★★☆']);
+    dialog.close();
+    const desk = await open('1100px');
+    eq([!!desk.querySelector('.avatar'), desk.querySelector('.rev-text').textContent], [false, 'alles super']);
+  } finally { dialog.close(); frame.style.width = width; C.client = client; C.user = current; w.location.hash = ''; await until(() => d.getElementById('publicView').hidden); }
+});
+
 /* ---------- Likes und Aufrufe ---------- */
 group('Likes und Aufrufe');
 // Gespielter Server wie Migration 0068: Likes für jeden, Aufrufe nur für den Besitzer

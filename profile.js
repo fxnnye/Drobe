@@ -713,13 +713,38 @@ const Profile = (() => {
     if (!r) return message(list, 'Die Bewertungen konnten nicht geladen werden.');
     if (!r.count) return list.append(el('p', 'muted', 'Noch keine Bewertungen.'));
     $('revSummary').textContent = ratingText(r);
-    for (const x of r.items) {
-      const row = el('div', 'rev-item');
-      row.append(el('b', 'rev-stars', stars(x.rating)));
-      row.append(el('span', 'muted small', ' von ' + x.from + ' · ' + new Date(x.at).toLocaleDateString('de-DE')));
-      if (x.comment) row.append(el('p', 'rev-text', x.comment));
-      list.append(row);
-    }
+    const phone = matchMedia('(max-width: 700px)').matches;
+    for (const x of r.items) list.append(phone ? reviewRow(x, d) : reviewLine(x));
+  }
+  const reviewDate = (x) => new Date(x.at).toLocaleDateString('de-DE');
+  // Computer: Sterne, „von Name · Datum“, darunter der Text
+  function reviewLine(x) {
+    const row = el('div', 'rev-item');
+    row.append(el('b', 'rev-stars', stars(x.rating)));
+    row.append(el('span', 'muted small', ' von ' + x.from + ' · ' + reviewDate(x)));
+    if (x.comment) row.append(el('p', 'rev-text', x.comment));
+    return row;
+  }
+  // Handy: wie ein Kommentar, mit Profilbild, Name und Text, darunter Sterne und Datum
+  function reviewRow(x, d) {
+    const raw = (node) => { node.setAttribute('data-no-i18n', ''); return node; };
+    const open = () => { d.close(); location.hash = '#/u/' + x.from; };
+    const button = (cls, text) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = open; return b; };
+    const row = el('div', 'rev-item com');
+    const face = raw(button('com-face'));
+    face.setAttribute('aria-label', x.from);
+    face.append(avatarFor(x.from));
+    const main = el('div', 'com-main');
+    const text = el('p', 'com-text');
+    text.append(raw(button('com-user', x.from)));
+    if (x.comment) text.append(' ', raw(el('span', null, x.comment)));
+    const meta = el('div', 'com-meta');
+    const rating = el('span', 'rev-stars', stars(x.rating));
+    rating.setAttribute('aria-label', x.rating + ' von 5 Sternen');
+    meta.append(rating, el('span', 'muted', reviewDate(x)));
+    main.append(text, meta);
+    row.append(face, main);
+    return row;
   }
   // Bewertung abgeben: Sterne wählen, optional ein kurzer Text; löst auf, wenn der Dialog zu ist
   function askReview(offerId, other) {
