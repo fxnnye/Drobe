@@ -24,6 +24,8 @@ const I18N = {
     'Wählen …': 'Choose …', 'Automatisch, wenn freigestellt': 'Automatic when cut out',
     'Titelbild ersetzen': 'Replace cover photo', 'Titelbild': 'Cover', 'Das erste Foto ist das Titelbild. Tippe ein anderes an, um es dazu zu machen.': 'The first photo is the cover. Tap another one to make it the cover.', 'Der Hintergrund vom Titelbild wird entfernt. Das gehört bei JAWNZ immer dazu.': 'Removing the cover background. JAWNZ always does this.', 'Ohne Freistellen kann das Teil nicht hinzugefügt werden.': 'Without removing the background the item cannot be added.', 'Erst muss der Hintergrund vom Titelbild entfernt sein': 'Remove the cover background first', 'Hintergrund ist entfernt': 'Background removed', 'Nochmal genauer freistellen': 'Cut out again more precisely', 'Erneut versuchen': 'Try again', 'Weitere Fotos hinzufügen': 'Add more photos', 'Voriges Foto': 'Previous photo', 'Nächstes Foto': 'Next photo', 'Das Speichern hat nicht geklappt': 'Saving failed', 'Höchstens 8 Fotos je Teil': 'At most 8 photos per item', 'Hintergrund nicht erkannt. Versuch es mit Internet nochmal oder nimm ein Foto vor ruhigem Hintergrund': 'No background found. Try again with internet or use a photo with a plain background', 'KI nicht erreichbar, einfache Methode benutzt. Du kannst es gleich nochmal versuchen': 'AI not reachable, used the simple method. You can try again right away', 'Ähnliche Teile von anderen': 'Similar items from others',
     'Passende Teile finden': 'Find matching items', 'Gekauft: in den Schrank legen': 'Bought: move to closet',
+    // Pipette und Farbtöne
+    'Pipette': 'Eyedropper', 'Farbe mit der Pipette wählen': 'Pick the color with the eyedropper', 'Tippe oder ziehe auf die Stelle mit der richtigen Farbe.': 'Tap or drag onto the spot with the right color.', 'Noch keine Stelle gewählt': 'No spot chosen yet', 'Erst ein Foto hochladen': 'Upload a photo first', 'Anthrazit': 'Anthracite', 'Dunkelgrau': 'Dark gray', 'Off-White': 'Off-white', 'Ecru': 'Ecru', 'Sand': 'Sand', 'Taupe': 'Taupe', 'Cognac': 'Cognac', 'Dunkelbraun': 'Dark brown', 'Koralle': 'Coral', 'Dunkelrot': 'Dark red', 'Apricot': 'Apricot', 'Rostrot': 'Rust', 'Hellgelb': 'Light yellow', 'Senfgelb': 'Mustard', 'Neongelb': 'Neon yellow', 'Hellgrün': 'Light green', 'Mint': 'Mint', 'Salbeigrün': 'Sage', 'Flaschengrün': 'Bottle green', 'Königsblau': 'Royal blue', 'Dunkelblau': 'Dark blue', 'Babyblau': 'Baby blue', 'Petrol': 'Petrol', 'Türkis': 'Turquoise', 'Flieder': 'Lilac', 'Aubergine': 'Plum', 'Altrosa': 'Dusty pink', 'Pink': 'Hot pink', 'Fuchsia': 'Fuchsia',
     // Outfits
     'PNG': 'PNG', 'Farben': 'Colors', 'Farben, die zusammenpassen': 'Colors that go together',
     // Nachrichten und Anfragen
@@ -303,7 +305,7 @@ const I18N_PATTERNS = {
     [/^(\d+) Teile fehlen, sie wurden aus dem Schrank gelöscht$/, '$1 items are missing, they were deleted from the closet'],
     [/^1 Teil$/, '1 item'], [/^(\d+) Teile$/, '$1 items'],
     [/^(\d+) Teile · (\d+) fehlt$/, '$1 items · $2 missing'],
-    [/^(\d+) Farben$/, '$1 colors'],
+    [/^(\d+) Farben$/, '$1 colors'], [/^Im Filter unter: (.+)$/, (m, v) => 'In the filter under: ' + trText(v)],
     [/^Zum Shop · (.+) ↗$/, 'To the shop · $1 ↗'],
     [/^(\d+) Fotos ausgewählt$/, '$1 photos selected'],
     [/^Vorschlag: (.+)$/, (m, v) => 'Suggestion: ' + trText(v)],

@@ -56,14 +56,14 @@ function cleanDetails(src, kind) {
   if (kind === 'items') {
     if (CONDS.includes(src.cond)) out.cond = src.cond;
     if (RARITIES.includes(src.rarity)) out.rarity = src.rarity;
-    if (COLORS.includes(src.color)) { out.color = src.color; if (/^#[0-9a-f]{6}$/.test(src.hex || '')) out.hex = src.hex; }
+    if (COLORS.includes(src.color)) { out.color = src.color; if (/^#[0-9a-f]{6}$/.test(src.hex || '')) { out.hex = src.hex; if (src.pick === true) out.pick = true; } } // pick: mit der Pipette gewählt
   }
   if (src.vis && src.vis !== 'private' && VIS[kind][src.vis]) out.vis = src.vis;
   if (kind === 'items' && num(src.price) && src.price >= 0 && src.price <= PRICE_MAX) out.price = src.price;
   return out;
 }
 
-const DETAIL_KEYS = [...Object.keys(DETAIL_TEXT), 'cond', 'rarity', 'color', 'hex', 'vis', 'price'];
+const DETAIL_KEYS = [...Object.keys(DETAIL_TEXT), 'cond', 'rarity', 'color', 'hex', 'pick', 'vis', 'price'];
 const setDetails = (rec, clean) => { for (const k of DETAIL_KEYS) delete rec[k]; Object.assign(rec, clean); };
 
 // Baut die Detailfelder in einen Dialog (p = Präfix der Feld-IDs): Angaben in box, Sichtbarkeit und Preis in visBox
@@ -73,7 +73,7 @@ function buildDetails(box, visBox, p, kind) {
   const visOpts = Object.entries(VIS[kind]).map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
   const extra = kind === 'items'
     ? sel('cond', 'Zustand', '<option value="">–</option>' + CONDS.map((c) => `<option>${c}</option>`).join(''))
-      + sel('color', 'Farbe', '<option value="">–</option>' + COLORS.map((c) => `<option>${c}</option>`).join(''))
+      + `<div class="field color-field"><label for="${p}color">Farbe</label><div class="color-row"><select id="${p}color"><option value="">–</option>${COLORS.map((c) => `<option>${c}</option>`).join('')}</select><button class="pip-btn" type="button" data-pip="${p}color" data-preview="itemPreview" title="Farbe mit der Pipette wählen" aria-label="Farbe mit der Pipette wählen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 22 1-4 9.5-9.5 3 3L6 21l-4 1Z"/><path d="m11 7 6 6"/><path d="m14.5 6.5 2.8-2.8a2.1 2.1 0 0 1 3 3L17.5 9.5"/></svg></button></div><span class="shade-line" hidden></span></div>`
       + sel('rarity', 'Seltenheit', '<option value="">–</option>' + RARITIES.map((c) => `<option>${c}</option>`).join(''))
     : '';
   const sale = kind === 'items'
@@ -85,7 +85,7 @@ function buildDetails(box, visBox, p, kind) {
 }
 function fillDetails(p, rec) {
   for (const k of Object.keys(DETAIL_TEXT)) $(p + k).value = rec[k] || '';
-  if ($(p + 'cond')) { $(p + 'cond').value = rec.cond || ''; $(p + 'rarity').value = rec.rarity || ''; $(p + 'color').value = rec.color || ''; }
+  if ($(p + 'cond')) { $(p + 'cond').value = rec.cond || ''; $(p + 'rarity').value = rec.rarity || ''; $(p + 'color').value = rec.color || ''; setShade($(p + 'color'), rec.pick ? rec.hex : '', true); }
   $(p + 'vis').value = visOf(rec);
   if ($(p + 'price')) $(p + 'price').value = rec.price != null ? String(rec.price).replace('.', ',') : '';
 }
@@ -94,7 +94,7 @@ function readDetails(p, kind, rec) {
   const src = { vis: $(p + 'vis').value };
   for (const k of Object.keys(DETAIL_TEXT)) src[k] = $(p + k).value;
   if (kind === 'items') {
-    src.cond = $(p + 'cond').value; src.rarity = $(p + 'rarity').value; src.color = $(p + 'color').value; src.hex = src.color && src.color === rec.color ? rec.hex : '';
+    src.cond = $(p + 'cond').value; src.rarity = $(p + 'rarity').value; src.color = $(p + 'color').value; const shade = $(p + 'color').dataset.hex; src.pick = !!shade; src.hex = shade || (src.color && src.color === rec.color && !rec.pick ? rec.hex : '');
     const raw = $(p + 'price').value.trim().replace(',', '.');
     if (raw) {
       const n = Number(raw);

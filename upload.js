@@ -189,6 +189,7 @@ function endUpload() {
   stopDraw();
   if (upCur.url) URL.revokeObjectURL(upCur.url);
   upCur = null; userName = false;
+  if ($('upColor').dataset.hex) { setShade($('upColor'), ''); $('upColor').value = ''; } // der Ton gehörte zu diesem Foto
   photoRow($('upPhotos'), []);
   if (upDlg.open) upDlg.close();
   renderLists();
@@ -806,7 +807,7 @@ function upItemDetails() {
   if (need) { toast('Bitte gib ' + need[1] + ' an'); $(need[0]).focus(); return null; }
   const raw = $('upPrice').value.trim().replace(',', '.');
   if (raw && !(Number.isFinite(Number(raw)) && Number(raw) >= 0 && Number(raw) <= PRICE_MAX)) { toast('Der Preis sieht nicht richtig aus'); $('upPrice').focus(); return null; }
-  return cleanDetails({ brand: $('upBrand').value, size: $('upSize').value, cond: $('upCond').value, color: $('upColor').value, vis: $('upVis').value, price: upPriceValue() }, 'items');
+  return cleanDetails({ brand: $('upBrand').value, size: $('upSize').value, cond: $('upCond').value, color: $('upColor').value, hex: $('upColor').dataset.hex, pick: !!$('upColor').dataset.hex, vis: $('upVis').value, price: upPriceValue() }, 'items');
 }
 $('upAdd').addEventListener('click', async () => {
   const u = upCur;

@@ -24,7 +24,7 @@ async function backfillColors() {
   if (colorBusy) return;
   colorBusy = true;
   try {
-    for (const it of items.filter((i) => i.blob && i.colorV !== COLOR_V && (!i.color || i.hex))) { // von Hand gewählte Farben (ohne hex) bleiben
+    for (const it of items.filter((i) => i.blob && i.colorV !== COLOR_V && !i.pick && (!i.color || i.hex))) { // von Hand gewählte Farben (ohne hex oder mit Pipette) bleiben
       const c = await detectColor(it.blob);
       if (c) applyColor(it, c);
       it.colorV = COLOR_V;
@@ -353,7 +353,7 @@ document.querySelectorAll('dialog').forEach((d) => {
 
   // 4) Fenster von unten (nur Handy): Griff oben, nach unten wegziehbar, Fenster ohne Aktion haben oben rechts ein ✕
   ['oldItemDialog', 'ordersDialog', 'peopleDialog', 'reviewsDialog', 'reviewDialog', 'reportDialog', 'interestDialog', 'counterDialog', 'backupDialog',
-    'itemDialog', 'profileDialog', 'settingsDialog', 'colorsDialog', 'legalDialog', 'resetDialog', 'welcomeDialog', 'commentMenu', 'feedFilterDialog'].forEach((id) => {
+    'itemDialog', 'profileDialog', 'settingsDialog', 'colorsDialog', 'legalDialog', 'resetDialog', 'welcomeDialog', 'commentMenu', 'feedFilterDialog', 'pipDialog'].forEach((id) => {
     const d = $(id);
     if (!d) return;
     d.classList.add('bsheet');

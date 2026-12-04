@@ -337,6 +337,136 @@ async function detectColor(blob) {
   } catch (e) { return null; }
 }
 const applyColor = (rec, c) => { if (c) { rec.color = c.color; rec.hex = c.hex; } };
+
+/* ---------- Pipette: Farbe selbst aus dem Foto wählen ---------- */
+// Genaue Farbtöne [Name, Hex, Farbe im Filter]; zu einem gewählten Hex-Code zählt der Ton, der fürs Auge am nächsten liegt
+const SHADES = [
+  ['Schwarz', '#111111', 'Schwarz'], ['Anthrazit', '#36383b', 'Grau'], ['Dunkelgrau', '#55575a', 'Grau'], ['Grau', '#8c8c8c', 'Grau'], ['Hellgrau', '#c9cacc', 'Grau'],
+  ['Weiß', '#ffffff', 'Weiß'], ['Off-White', '#f3f1ec', 'Weiß'],
+  ['Creme', '#f2e8cf', 'Beige'], ['Ecru', '#e3d9c0', 'Beige'], ['Beige', '#d8c3a5', 'Beige'], ['Sand', '#c9b48f', 'Beige'], ['Khaki', '#a39a6b', 'Beige'],
+  ['Taupe', '#8b7d6f', 'Braun'], ['Camel', '#b98a52', 'Braun'], ['Cognac', '#9a5b2e', 'Braun'], ['Braun', '#6b4a32', 'Braun'], ['Dunkelbraun', '#3f2b1e', 'Braun'],
+  ['Rot', '#c4202e', 'Rot'], ['Koralle', '#ee6a5f', 'Rot'], ['Dunkelrot', '#931a1c', 'Rot'], ['Bordeaux', '#6d1f2f', 'Rot'],
+  ['Orange', '#ee7a1a', 'Orange'], ['Apricot', '#f4b183', 'Orange'], ['Terracotta', '#c1633f', 'Orange'], ['Rostrot', '#a4482a', 'Orange'],
+  ['Gelb', '#f5d21f', 'Gelb'], ['Hellgelb', '#f7e98e', 'Gelb'], ['Senfgelb', '#d6a516', 'Gelb'], ['Neongelb', '#d7f524', 'Gelb'],
+  ['Grün', '#2e9e4b', 'Grün'], ['Hellgrün', '#8fd16a', 'Grün'], ['Mint', '#b4e4cb', 'Grün'], ['Salbeigrün', '#9caf88', 'Grün'], ['Oliv', '#6b6f3a', 'Grün'], ['Dunkelgrün', '#2f4a3a', 'Grün'], ['Flaschengrün', '#0f5132', 'Grün'],
+  ['Blau', '#2f6fd6', 'Blau'], ['Königsblau', '#2a46c0', 'Blau'], ['Dunkelblau', '#1d3573', 'Blau'], ['Navy', '#1f2a44', 'Blau'], ['Jeansblau', '#4a6a94', 'Blau'], ['Hellblau', '#a9c4e0', 'Blau'], ['Babyblau', '#cfe2f3', 'Blau'], ['Petrol', '#14606b', 'Blau'], ['Türkis', '#2fbfb3', 'Blau'],
+  ['Lila', '#7d3c98', 'Lila'], ['Flieder', '#b9a1d1', 'Lila'], ['Aubergine', '#4a2342', 'Lila'],
+  ['Rosa', '#e8b4bc', 'Rosa'], ['Altrosa', '#c08a8f', 'Rosa'], ['Pink', '#e83e8c', 'Rosa'], ['Fuchsia', '#c2187a', 'Rosa'],
+];
+const rgbOfHex = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const hexOfRgb = (rgb) => '#' + rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+// CIELAB: Abstände darin entsprechen ungefähr dem, was das Auge als ähnlich sieht
+function labOf(hex) {
+  const [r, g, b] = rgbOfHex(hex).map((v) => { v /= 255; return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92; });
+  const f = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+let shadeLabs = null;
+function exactShade(hex) {
+  shadeLabs = shadeLabs || SHADES.map((s) => labOf(s[1]));
+  const p = labOf(hex);
+  let best = 0, dist = Infinity;
+  shadeLabs.forEach((q, i) => { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2; if (d < dist) { dist = d; best = i; } });
+  return { name: SHADES[best][0], base: SHADES[best][2], hex: hex.toLowerCase() };
+}
+// Selbst gewählter Ton eines Teils: eigene Teile tragen hex und pick, öffentliche liefern ihn als shade
+function shadeOf(it) {
+  const hex = it.shade || (it.pick ? it.hex : '');
+  return /^#[0-9a-f]{6}$/.test(hex || '') ? hex : null;
+}
+function shadeNode(hex) {
+  const box = document.createElement('span'); box.className = 'shade';
+  const dot = document.createElement('i'); dot.style.background = hex;
+  const name = document.createElement('span'); name.textContent = exactShade(hex).name;
+  const code = document.createElement('span'); code.className = 'shade-hex'; code.setAttribute('data-no-i18n', ''); code.textContent = hex.toUpperCase();
+  box.append(dot, name, code);
+  return box;
+}
+// Zeile „Farbe“ in den Angaben: mit selbst gewähltem Ton statt nur der Grundfarbe
+function colorValue(dd, it) { const hex = shadeOf(it); if (hex) dd.replaceChildren(shadeNode(hex)); }
+// Farbfeld im Formular: gewählten Ton merken (Filterfarbe wird dazu eingestellt) oder wieder vergessen
+function setShade(select, hex, keepValue) {
+  const line = select.closest('.color-field').querySelector('.shade-line');
+  if (hex) {
+    select.dataset.hex = hex;
+    if (!keepValue) select.value = exactShade(hex).base;
+    line.replaceChildren(shadeNode(hex));
+  } else {
+    delete select.dataset.hex;
+    line.replaceChildren();
+  }
+  line.hidden = !hex;
+}
+document.addEventListener('change', (e) => { if (e.target.dataset && e.target.dataset.hex && e.target.closest('.color-field')) setShade(e.target, ''); }); // Farbe von Hand umgestellt
+
+// Durchschnitt der sichtbaren Pixel rund um den Punkt (gleicht Stoffkorn und Bildrauschen aus); null auf durchsichtigem Hintergrund
+function pipetteSample(g, x, y) {
+  const x0 = Math.max(0, x - 2), y0 = Math.max(0, y - 2), w = Math.min(g.canvas.width, x + 3) - x0, h = Math.min(g.canvas.height, y + 3) - y0;
+  if (w <= 0 || h <= 0 || g.getImageData(x, y, 1, 1).data[3] < 200) return null;
+  const px = g.getImageData(x0, y0, w, h).data, sum = [0, 0, 0];
+  let n = 0;
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] >= 200) { n++; for (let k = 0; k < 3; k++) sum[k] += px[i + k]; }
+  return hexOfRgb(sum.map((v) => v / n));
+}
+// Öffnet das Foto groß; antippen oder ziehen wählt die Stelle. Liefert den Hex-Code oder null (abgebrochen)
+async function openPipette(src, start) {
+  const img = await loadImage(src);
+  const d = $('pipDialog'), c = $('pipCanvas'), loupe = $('pipLoupe');
+  const k = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, c.width, c.height);
+  let hex = null, down = false;
+  const show = (h) => {
+    hex = h;
+    $('pipSwatch').style.background = h || 'transparent';
+    $('pipName').textContent = h ? exactShade(h).name : 'Noch keine Stelle gewählt';
+    $('pipHex').textContent = h ? h.toUpperCase() : '';
+    $('pipBase').textContent = h ? 'Im Filter unter: ' + exactShade(h).base : '';
+    $('pipOk').disabled = !h;
+  };
+  const pick = (e) => {
+    const r = c.getBoundingClientRect();
+    const x = Math.min(c.width - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * c.width)));
+    const y = Math.min(c.height - 1, Math.max(0, Math.floor((e.clientY - r.top) / r.height * c.height)));
+    const h = pipetteSample(g, x, y);
+    if (h) show(h); // daneben (Hintergrund): die letzte Wahl bleibt
+    // Lupe über dem Finger: zeigt genau, welche Stelle gemeint ist
+    const l = loupe.getContext('2d'), size = loupe.width, area = 22;
+    l.imageSmoothingEnabled = false;
+    l.clearRect(0, 0, size, size);
+    l.drawImage(c, x - area / 2, y - area / 2, area, area, 0, 0, size, size);
+    l.lineWidth = 3; l.strokeStyle = '#fff'; l.strokeRect(size / 2 - 9, size / 2 - 9, 18, 18);
+    l.lineWidth = 1; l.strokeStyle = '#000'; l.strokeRect(size / 2 - 11, size / 2 - 11, 22, 22);
+    const stage = c.parentElement.getBoundingClientRect(), px = e.clientX - stage.left, py = e.clientY - stage.top;
+    loupe.style.left = px + 'px';
+    loupe.style.top = (py > 130 ? py - 80 : py + 80) + 'px';
+    loupe.hidden = false;
+  };
+  c.onpointerdown = (e) => { down = true; try { c.setPointerCapture(e.pointerId); } catch (err) { /* egal */ } pick(e); };
+  c.onpointermove = (e) => { if (down) pick(e); };
+  c.onpointerup = c.onpointercancel = () => { down = false; loupe.hidden = true; };
+  loupe.hidden = true;
+  show(start || null);
+  return new Promise((resolve) => {
+    const done = (v) => { d.onclose = null; if (d.open) d.close(); resolve(v); };
+    $('pipOk').onclick = () => done(hex);
+    $('pipCancel').onclick = () => done(null);
+    d.onclose = () => { if (!d.open) done(null); }; // Esc
+    d.showModal();
+  });
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-pip]');
+  if (!b) return;
+  const select = $(b.dataset.pip), img = $(b.dataset.preview);
+  if (!img.getAttribute('src') || (b.dataset.pip === 'upColor' && !upCur)) return toast('Erst ein Foto hochladen');
+  try {
+    const hex = await openPipette(img.src, select.dataset.hex);
+    if (hex) setShade(select, hex);
+  } catch (err) { console.error(err); toast('Konnte das Foto nicht laden'); }
+});
 // Stellt Teile frei: Hintergrund wird vom Rand aus entfernt, wenn er einfarbig ist (z. B. weißer
 // Produktfoto-Hintergrund). Danach auf den sichtbaren Bereich zugeschnitten. Sonst bleibt das Bild unverändert.
 function cutOut(canvas, tol = 30) {
