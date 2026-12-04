@@ -1937,3 +1937,11 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
 .pip-result b { font-size: 18px; }
 .pip-actions { margin-bottom: 0; flex-wrap: nowrap; }
 @media (max-width: 700px) { .pip-actions .spacer { display: none; } .pip-actions .btn { flex: 1 1 0; } }
+
+/* Handy, Teil bearbeiten: Farbe mit Pipette bekommt eine eigene Zeile, damit die Paare darüber auf einer Höhe bleiben */
+@media (max-width: 700px) {
+  #itemMore .color-field { grid-column: 1 / -1; order: 1; }
+  #itemMore .it-wide { order: 2; }
+  .color-field .shade-line { margin-top: 0; padding-left: 4px; }
+  #itEditRow { box-shadow: 0 40px 0 var(--bg), 0 80px 0 var(--bg); } /* unter Abbrechen/Speichern scheint nichts durch */
+}
