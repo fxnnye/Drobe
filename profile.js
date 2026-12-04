@@ -567,6 +567,7 @@ const Profile = (() => {
       if (!v) continue;
       const row = el('div', 'item-fact');
       row.append(el('dt', null, k), el('dd', null, v));
+      if (k === 'Farbe') colorValue(row.lastChild, it);
       facts.append(row);
     }
     if (facts.children.length) info.append(facts);
@@ -671,6 +672,7 @@ const Profile = (() => {
       if (!v) continue;
       const row = el('div', 'item-fact');
       row.append(el('dt', null, k), own ? raw(el('dd', null, v)) : el('dd', null, v));
+      if (k === 'Farbe') colorValue(row.lastChild, it);
       facts.append(row);
     }
     info.append(facts);
@@ -870,6 +872,7 @@ const Profile = (() => {
       if (!v) continue;
       const row = el('div', 'item-fact');
       row.append(el('dt', null, k), el('dd', null, v));
+      if (k === 'Farbe') colorValue(row.lastChild, it);
       facts.append(row);
     }
     box.append(facts, el('p', 'muted small', 'Diese Anzeige ist nicht mehr öffentlich.'));

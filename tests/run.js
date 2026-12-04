@@ -2210,6 +2210,57 @@ test('Migration 0068: Likes ohne Namen für alle, Aufrufe nur für den Besitzer,
   ok(/revoke all on public\.item_view_totals from anon, authenticated/.test(sql), 'Zähler offen lesbar');
 });
 
+group('Pipette');
+test('Pipette: ein Hex-Code bekommt den genauen Ton und die passende Filterfarbe', () => {
+  const x = W('exactShade');
+  for (const [hex, name, base] of [['#1f2a44', 'Navy', 'Blau'], ['#6D1F2F', 'Bordeaux', 'Rot'], ['#222222', 'Schwarz', 'Schwarz'], ['#fdfdfd', 'Weiß', 'Weiß'], ['#6c703c', 'Oliv', 'Grün'], ['#d6a516', 'Senfgelb', 'Gelb']]) eq([x(hex).name, x(hex).base], [name, base], hex);
+  ok(W('SHADES').every((s) => W('COLORS').includes(s[2])), 'Ton ohne gültige Filterfarbe');
+});
+test('Pipette: die gewählte Stelle zählt, durchsichtiger Hintergrund nicht', async () => {
+  const c = document.createElement('canvas'); c.width = 20; c.height = 10;
+  const g = c.getContext('2d'); g.fillStyle = '#1f2a44'; g.fillRect(0, 0, 10, 10);
+  eq(W('pipetteSample')(g, 5, 5), '#1f2a44');
+  eq(W('pipetteSample')(g, 9, 5), '#1f2a44', 'Rand mischt nichts Durchsichtiges bei');
+  eq(W('pipetteSample')(g, 15, 5), null);
+});
+test('Pipette: gewählter Ton wird gespeichert, bleibt beim Bearbeiten und stellt die Filterfarbe ein', () => {
+  eq(W('cleanDetails({ color: "Blau", hex: "#1f2a44", pick: true }, "items")'), { color: 'Blau', hex: '#1f2a44', pick: true });
+  eq(W('cleanDetails({ color: "Blau", hex: "#1f2a44" }, "items")'), { color: 'Blau', hex: '#1f2a44' });
+  const r = JSON.parse(W(`(() => {
+    const rec = { color: 'Blau', hex: '#1f2a44', pick: true }, sel = document.getElementById('itdcolor'), out = {};
+    fillDetails('itd', rec);
+    out.shown = sel.closest('.color-field').querySelector('.shade-line').textContent;
+    readDetails('itd', 'items', rec); out.kept = [rec.color, rec.hex, rec.pick];
+    setShade(sel, '#6d1f2f'); readDetails('itd', 'items', rec); out.picked = [rec.color, rec.hex, rec.pick];
+    sel.value = 'Grün'; sel.dispatchEvent(new Event('change', { bubbles: true })); readDetails('itd', 'items', rec); out.manual = [rec.color, rec.hex || null, rec.pick || null];
+    fillDetails('itd', {});
+    return JSON.stringify(out);
+  })()`));
+  eq(r.shown, 'Navy#1F2A44');
+  eq(r.kept, ['Blau', '#1f2a44', true]);
+  eq(r.picked, ['Rot', '#6d1f2f', true]);
+  eq(r.manual, ['Grün', null, null]);
+});
+test('Pipette: Dialog liefert die angetippte Farbe', async () => {
+  const blob = await png(40, 40, (g) => { g.fillStyle = '#6d1f2f'; g.fillRect(0, 0, 40, 40); });
+  const url = URL.createObjectURL(blob);
+  try {
+    const done = W('openPipette')(url);
+    const doc = frame.contentDocument, d = doc.getElementById('pipDialog');
+    for (let i = 0; i < 50 && !d.open; i++) await new Promise((r) => setTimeout(r, 40));
+    ok(d.open, 'Dialog nicht offen');
+    ok(doc.getElementById('pipOk').disabled, 'ohne Wahl schon übernehmbar');
+    const c = doc.getElementById('pipCanvas'), b = c.getBoundingClientRect();
+    c.onpointerdown({ clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, pointerId: 1 });
+    eq(doc.getElementById('pipName').textContent, 'Bordeaux');
+    doc.getElementById('pipOk').click();
+    eq(await done, '#6d1f2f');
+    d.getAnimations().forEach((a) => a.finish()); // am Handy fährt das Fenster erst hinaus (im unsichtbaren Fenster läuft das nicht von selbst)
+    for (let i = 0; i < 50 && d.open; i++) await new Promise((r) => setTimeout(r, 40));
+    ok(!d.open, 'Dialog bleibt offen');
+  } finally { URL.revokeObjectURL(url); }
+});
+
 /* ---------- Lauf ---------- */
 (async () => {
   await ready;

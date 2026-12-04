@@ -108,6 +108,7 @@ function buildItemView(it) {
     const row = document.createElement('div'); row.className = 'item-fact';
     const dt = document.createElement('dt'); dt.textContent = k;
     const dd = document.createElement('dd'); dd.textContent = val;
+    if (k === 'Farbe') colorValue(dd, it);
     row.append(dt, dd); dl.append(row);
   }
   v.append(dl);
@@ -169,7 +170,7 @@ function openItemDialog(it) {
 $('itemForm').addEventListener('submit', async (e) => {
   if (e.submitter && e.submitter.value === 'save') {
     const it = state.editingItem;
-    const prevColor = it.color, prevAuto = !!it.hex; // hex gibt es nur bei automatisch erkannter Farbe
+    const prevColor = it.color, prevAuto = !!it.hex && !it.pick; // hex ohne pick: automatisch erkannte Farbe
     if (!readDetails('itd', 'items', it)) { setItemTab('vis'); return e.preventDefault(); } // Preis falsch: Dialog bleibt offen und zeigt das Feld
     it.name = $('itemName').value.trim() || it.name;
     it.category = $('itemCategory').value;
@@ -182,7 +183,7 @@ $('itemForm').addEventListener('submit', async (e) => {
       const res = await upResult(u);
       it.blob = await toStore(res.blob);
       delete it.emb; // Bild geändert: Vektor neu berechnen
-      if (it.color === prevColor && (prevAuto || !prevColor)) { const c = await detectColor(it.blob); if (c) applyColor(it, c); else { delete it.color; delete it.hex; } } // Farbe nur neu, wenn sie nicht von Hand geändert wurde
+      if (!it.pick && it.color === prevColor && (prevAuto || !prevColor)) { const c = await detectColor(it.blob); if (c) applyColor(it, c); else { delete it.color; delete it.hex; } } // Farbe nur neu, wenn sie nicht von Hand geändert wurde
       if (res.source) { it.source = await toStore(res.source); it.srcBox = res.srcBox; } else { delete it.source; delete it.srcBox; }
       renewUrl(it.id);
       aspects.delete(it.id);
