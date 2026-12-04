@@ -869,7 +869,7 @@ test('Tabellen sind direkt nicht lesbar', async () => {
 test('feed_public liefert eine Liste, nur freigegebene Felder', async () => {
   const r = await rpc('feed_public', { p_kind: 'items' });
   eq(r.status, 200); ok(Array.isArray(r.body));
-  const allowed = new Set(['username', 'id', 'path', 'name', 'category', 'brand', 'size', 'cond', 'rarity', 'color', 'vis', 'price', 'ts']);
+  const allowed = new Set(['username', 'id', 'path', 'name', 'category', 'brand', 'size', 'cond', 'rarity', 'color', 'shade', 'vis', 'price', 'ts']);
   for (const it of r.body) for (const k of Object.keys(it)) ok(allowed.has(k), 'unerwartetes Feld im Feed: ' + k);
   for (const it of r.body) ok(['public', 'sale'].includes(it.vis), 'privates Teil im Feed');
 });
@@ -915,7 +915,7 @@ test('user_role ist ohne Anmeldung nicht lesbar und nicht beschreibbar', async (
 test('current_flex ist öffentlich lesbar und liefert eine Liste im Feed-Format', async () => {
   const r = await rpc('current_flex');
   eq(r.status, 200); ok(Array.isArray(r.body));
-  const allowed = new Set(['entry', 'note', 'week', 'username', 'id', 'path', 'name', 'brand', 'size', 'cond', 'rarity', 'color', 'vis', 'price', 'ts', 'outfit']);
+  const allowed = new Set(['entry', 'note', 'week', 'username', 'id', 'path', 'name', 'brand', 'size', 'cond', 'rarity', 'color', 'shade', 'vis', 'price', 'ts', 'outfit']);
   for (const it of r.body) { for (const k of Object.keys(it)) ok(allowed.has(k), 'unerwartetes Feld im Flex: ' + k); ok(['public', 'sale'].includes(it.vis), 'privates im Flex'); }
 });
 test('feed_stage liefert 0, 1 oder 2; Kernfunktion ist gesperrt', async () => {
@@ -927,7 +927,7 @@ test('feed_stage liefert 0, 1 oder 2; Kernfunktion ist gesperrt', async () => {
 test('feed_ranked liefert nur freigegebene Felder', async () => {
   const r = await rpc('feed_ranked', { p_offset: 0 });
   eq(r.status, 200); ok(Array.isArray(r.body)); ok(r.body.length <= 30, 'mehr als 30 Einträge');
-  const allowed = new Set(['username', 'id', 'path', 'name', 'category', 'brand', 'size', 'cond', 'rarity', 'color', 'vis', 'price', 'ts', 'outfit']);
+  const allowed = new Set(['username', 'id', 'path', 'name', 'category', 'brand', 'size', 'cond', 'rarity', 'color', 'shade', 'vis', 'price', 'ts', 'outfit']);
   for (const it of r.body) for (const k of Object.keys(it)) ok(allowed.has(k), 'unerwartetes Feld: ' + k);
   for (const it of r.body) ok(['public', 'sale'].includes(it.vis), 'privater Eintrag');
 });
@@ -2259,6 +2259,21 @@ test('Pipette: Dialog liefert die angetippte Farbe', async () => {
     for (let i = 0; i < 50 && d.open; i++) await new Promise((r) => setTimeout(r, 40));
     ok(!d.open, 'Dialog bleibt offen');
   } finally { URL.revokeObjectURL(url); }
+});
+
+test('Pipette am Handy: Farbe steht in eigener Zeile, die Paare darüber bleiben auf einer Höhe', async () => {
+  const d = frame.contentDocument, width = frame.style.width, dlg = d.getElementById('itemDialog');
+  frame.style.width = '400px';
+  try {
+    W('fillDetails')('itd', { color: 'Grau', hex: '#373737', pick: true });
+    dlg.show();
+    W('setItemTab')('info'); dlg.classList.remove('viewing');
+    const box = (id) => d.getElementById(id).getBoundingClientRect();
+    eq(Math.round(box('itdbrand').top), Math.round(box('itdsize').top), 'Marke und Größe');
+    eq(Math.round(box('itdcond').top), Math.round(box('itdrarity').top), 'Zustand und Seltenheit');
+    ok(box('itdcolor').top > box('itdcond').bottom, 'Farbe nicht unter dem Paar');
+    ok(box('itdsku').top > box('itdcolor').bottom, 'Artikelnummer nicht zuletzt');
+  } finally { dlg.close(); W('fillDetails')('itd', {}); frame.style.width = width; }
 });
 
 /* ---------- Lauf ---------- */
