@@ -2314,6 +2314,27 @@ test('Pipette am Handy: Farbe steht in eigener Zeile, die Paare darüber bleiben
   } finally { dlg.close(); W('fillDetails')('itd', {}); frame.style.width = width; }
 });
 
+group('Verlauf der Besitzer');
+test('Verlauf: jetziger Besitzer oben, Vorbesitzer vom neuesten zum ältesten, Namen führen zum Profil', async () => {
+  const w = frame.contentWindow, d = w.document, hash = w.location.hash;
+  const box = d.createElement('div'); box.className = 'item-history';
+  box.append(...W('Profile').historyParts('claudius', ['Aktueller Besitzer'], [{ user: 'erste', at: '2026-01-05T10:00:00Z' }, { user: 'zweite', at: '2026-11-30T10:00:00Z' }]));
+  d.body.append(box);
+  try {
+    const rows = [...box.querySelectorAll('li')];
+    eq(rows.map((li) => li.querySelector('b').textContent), ['@claudius', '@zweite', '@erste']);
+    ok(rows[0].classList.contains('now'), 'jetziger Besitzer nicht hervorgehoben');
+    ok(/30\.11\.2026/.test(rows[1].querySelector('.hist-sub').textContent), 'Datum fehlt');
+    rows[1].querySelector('button').click();
+    eq(w.location.hash, '#/u/zweite');
+  } finally {
+    box.remove();
+    W('Profile').leave();
+    w.history.replaceState(null, '', w.location.pathname + w.location.search + hash);
+    W('showView')('feed');
+  }
+});
+
 /* ---------- Lauf ---------- */
 (async () => {
   await ready;

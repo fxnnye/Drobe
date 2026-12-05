@@ -121,17 +121,9 @@ function buildItemView(it) {
 // Verlauf: wer das Teil vor mir hatte (bei gekauften Teilen)
 function ownHistory(it) {
   const box = document.createElement('div'); box.className = 'item-history';
-  const h = document.createElement('h3'); h.textContent = 'Verlauf'; box.append(h);
-  const ul = document.createElement('ul');
-  const day = (t) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  for (const e of it.history) {
-    const li = document.createElement('li');
-    li.textContent = '@' + (e.user || '?') + (e.at ? ' · bis ' + day(e.at) : '');
-    ul.append(li);
-  }
-  const li = document.createElement('li'); li.textContent = 'Du' + (it.bought ? ' · seit ' + day(it.bought) : '');
-  ul.append(li);
-  box.append(ul);
+  const me = Cloud.user();
+  const since = it.bought ? 'seit ' + new Date(it.bought).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+  box.append(...Profile.historyParts(me && me.name, ['Du', since].filter(Boolean), it.history));
   return box;
 }
 $('itEditStart').onclick = () => {

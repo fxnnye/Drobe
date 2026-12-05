@@ -586,12 +586,7 @@ const Profile = (() => {
       info.append(hist);
       Cloud.client()?.rpc('item_history', { p_username: data.username, p_id: id }).then((r) => {
         if (r.error || !same() || !Array.isArray(r.data) || !r.data.length) return;
-        hist.append(el('h3', null, 'Verlauf'));
-        const ul = el('ul');
-        const day = (t) => (t ? new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
-        for (const e of r.data) ul.append(el('li', null, '@' + (e.user || '?') + (e.at ? ' · bis ' + day(e.at) : '')));
-        ul.append(el('li', null, '@' + data.username + ' · aktuell'));
-        hist.append(ul);
+        hist.append(...historyParts(data.username, ['Aktueller Besitzer'], r.data));
         hist.hidden = false;
       }, () => {}); // Migration 0060 fehlt noch: dann ohne Verlauf
     }
@@ -1893,5 +1888,27 @@ const Profile = (() => {
     for (const rec of list) grid.append(feedCard(rec, urls, rec.outfit ? 'outfits' : shape));
   }
 
-  return { showOwnItem, refreshOwnItem, avatarFor, reportComment: (user, comment) => askReport(user, null, comment), paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
+  // Verlauf der Besitzer: oben, wer das Teil jetzt hat, darunter die Vorbesitzer vom neuesten zum ältesten. Namen führen zum Profil.
+  function historyParts(current, currentNotes, former) {
+    const day = (t) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const ul = el('ul');
+    const row = (name, notes, now) => {
+      const li = el('li', now ? 'now' : null), b = el(name ? 'button' : 'div', 'hist-row');
+      const text = el('span', 'hist-text'), sub = el('span', 'hist-sub');
+      for (const n of notes) sub.append(el('span', null, n));
+      text.append(raw(el('b', null, name ? '@' + name : '@?')), sub);
+      b.append(avatarFor(name || '?', 'hist-av'), text);
+      if (name) {
+        b.type = 'button';
+        b.onclick = () => { const d = b.closest('dialog'); if (d) d.close(); location.hash = '#/u/' + name; };
+      }
+      li.append(b);
+      ul.append(li);
+    };
+    row(current, currentNotes, true);
+    for (const e of [...former].reverse()) row(e.user, e.at ? ['bis ' + day(e.at)] : [], false);
+    return [el('h3', null, 'Verlauf'), ul];
+  }
+
+  return { historyParts, showOwnItem, refreshOwnItem, avatarFor, reportComment: (user, comment) => askReport(user, null, comment), paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
 })();
