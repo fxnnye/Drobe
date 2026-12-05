@@ -1970,3 +1970,33 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
   .color-field .shade-line { margin-top: 0; padding-left: 4px; }
   #itEditRow { box-shadow: 0 40px 0 var(--bg), 0 80px 0 var(--bg); } /* unter Abbrechen/Speichern scheint nichts durch */
 }
+
+/* Startseite für Abgemeldete (nur am Handy) */
+.welcome { display: none; }
+@media (max-width: 700px) {
+  .welcome:not([hidden]) { display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; height: 100vh; height: 100dvh; padding: calc(env(safe-area-inset-top, 0px) + 8px) 20px calc(env(safe-area-inset-bottom, 0px) + 12px); overflow-x: hidden; overflow-y: auto; }
+  body.welcoming #publicView, body.welcoming #landing, body.welcoming #buyBar { display: none !important; }
+  .wl-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+  .wl-lang { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; font-size: 16px; }
+  .wl-lang select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; font-size: 16px; }
+  .wl-skip { min-height: 44px; padding: 0 0 0 16px; border: 0; background: none; color: var(--muted, #666); font: inherit; font-size: 15px; cursor: pointer; }
+  .wl-pics { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; margin: 0 -20px; min-height: 0; }
+  .wl-row { display: flex; flex: 1 1 0; min-height: 90px; max-height: 220px; justify-content: center; gap: 14px; animation: wl-drift 14s ease-in-out infinite alternate; }
+  .wl-row + .wl-row { animation-direction: alternate-reverse; }
+  .wl-row i { flex: none; width: 36vw; height: 100%; border-radius: 18px; background: var(--gray); overflow: hidden; }
+  .wl-row img { width: 100%; height: 100%; object-fit: contain; padding: 8px; box-sizing: border-box; animation: wl-in .4s ease-out; }
+  .wl-claim { margin: 10px 0 8px; text-align: center; font-size: clamp(24px, 7.4vw, 32px); line-height: 1.18; letter-spacing: -.02em; }
+  .welcome > * { flex-shrink: 0; }
+  .welcome > .wl-pics { flex-shrink: 1; }
+  .welcome .btn.full { width: 100%; min-height: 52px; margin: 0; font-size: 16px; }
+  .welcome .wl-login { background: transparent; color: var(--red, #e60023); border: 1.5px solid var(--red, #e60023); }
+  .wl-about { margin: 6px 0 0; text-align: center; color: var(--muted, #666); font-size: 13px; }
+  .wl-about a { color: inherit; }
+  .welcome .legal-links { margin: 0; text-align: center; font-size: 12px; }
+  /* Abgemeldet sieht die App aus wie angemeldet: ohne Schriftzug, Sprachwahl und Anmelde-Knöpfe oben */
+  body.guest .top { padding: env(safe-area-inset-top, 0px) 0 0; min-height: 0; gap: 0; }
+  body.guest .top h1, body.guest .top .web-lang, body.guest .top .guest-actions { display: none; }
+}
+@keyframes wl-drift { from { transform: translateX(-24px); } to { transform: translateX(24px); } }
+@keyframes wl-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wl-row { animation: none; } }

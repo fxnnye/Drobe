@@ -1910,5 +1910,14 @@ const Profile = (() => {
     return [el('h3', null, 'Verlauf'), ul];
   }
 
-  return { historyParts, showOwnItem, refreshOwnItem, avatarFor, reportComment: (user, comment) => askReport(user, null, comment), paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
+  // Bilder öffentlicher Teile für die Startseite
+  async function welcomePics(count) {
+    const sb = Cloud.client();
+    if (!sb || !navigator.onLine) return [];
+    const list = (await feed('items', null, null)).slice(0, count);
+    const urls = await thumbUrls(sb, list.map((r) => r.path));
+    return list.map((r) => urls[r.path]).filter(Boolean);
+  }
+
+  return { welcomePics, historyParts, showOwnItem, refreshOwnItem, avatarFor, reportComment: (user, comment) => askReport(user, null, comment), paintOwnAvatars, getOwnBio: () => ownBio, loadPeople, openPeople, openUserChat, openBrand, leave, start, search, fetchItems, showItems, feed, feedStage, showFeed, loadInbox, leaveThread };
 })();
