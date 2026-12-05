@@ -26,6 +26,8 @@ const I18N = {
     'Passende Teile finden': 'Find matching items', 'Gekauft: in den Schrank legen': 'Bought: move to closet',
     // Pipette und Farbtöne
     'Pipette': 'Eyedropper', 'Farbe mit der Pipette wählen': 'Pick the color with the eyedropper', 'Tippe oder ziehe auf die Stelle mit der richtigen Farbe.': 'Tap or drag onto the spot with the right color.', 'Noch keine Stelle gewählt': 'No spot chosen yet', 'Erst ein Foto hochladen': 'Upload a photo first', 'Anthrazit': 'Anthracite', 'Dunkelgrau': 'Dark gray', 'Off-White': 'Off-white', 'Ecru': 'Ecru', 'Sand': 'Sand', 'Taupe': 'Taupe', 'Cognac': 'Cognac', 'Dunkelbraun': 'Dark brown', 'Koralle': 'Coral', 'Dunkelrot': 'Dark red', 'Apricot': 'Apricot', 'Rostrot': 'Rust', 'Hellgelb': 'Light yellow', 'Senfgelb': 'Mustard', 'Neongelb': 'Neon yellow', 'Hellgrün': 'Light green', 'Mint': 'Mint', 'Salbeigrün': 'Sage', 'Flaschengrün': 'Bottle green', 'Königsblau': 'Royal blue', 'Dunkelblau': 'Dark blue', 'Babyblau': 'Baby blue', 'Petrol': 'Petrol', 'Türkis': 'Turquoise', 'Flieder': 'Lilac', 'Aubergine': 'Plum', 'Altrosa': 'Dusty pink', 'Pink': 'Hot pink', 'Fuchsia': 'Fuchsia',
+    // Verlauf der Besitzer
+    'Aktueller Besitzer': 'Current owner',
     // Outfits
     'PNG': 'PNG', 'Farben': 'Colors', 'Farben, die zusammenpassen': 'Colors that go together',
     // Nachrichten und Anfragen
