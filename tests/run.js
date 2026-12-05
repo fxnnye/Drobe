@@ -13,7 +13,16 @@ const eq = (a, b, msg) => {
 const ok = (v, msg) => { if (!v) throw new Error(msg || 'war nicht wahr'); };
 const frame = document.getElementById('app');
 const W = (code) => frame.contentWindow.eval(code); // läuft im Kontext der App (auch const/let)
-const ready = new Promise((res) => frame.addEventListener('load', () => setTimeout(res, 800)));
+// Der Rahmen ist so schmal wie ein Handy: abgemeldet kommt zuerst die Startseite. Wir merken uns das und überspringen sie.
+let welcomeAtStart = false, closedBySkip = false;
+const ready = new Promise((res) => frame.addEventListener('load', () => setTimeout(async () => {
+  const d = frame.contentDocument;
+  for (let i = 0; i < 50 && d.getElementById('welcome').hidden; i++) await new Promise((r) => setTimeout(r, 100));
+  welcomeAtStart = !d.getElementById('welcome').hidden;
+  if (welcomeAtStart) d.getElementById('wlSkip').click();
+  closedBySkip = d.getElementById('welcome').hidden && !d.body.classList.contains('locked');
+  res();
+}, 800)));
 const text = async (path) => (await fetch('../' + path, { cache: 'no-store' })).text();
 const png = (w, h, draw) => new Promise((res) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), c); c.toBlob(res, 'image/png'); });
 
@@ -1139,10 +1148,12 @@ test('Sprachwahl oben: nur für Besucher, angemeldet steht sie in den Einstellun
   const shown = (cls, profile) => { b.className = cls; bar.hidden = !profile; return w.getComputedStyle(lang).display !== 'none'; };
   try {
     lang.hidden = false;
-    eq([shown('guest', false), shown('guest not-feed', false)], [true, true]);
+    eq([shown('guest', false), shown('guest not-feed', false)], [false, false], 'Handy'); // am Handy steht die Sprache auf der Startseite
+    frame.style.width = '1100px';
+    eq([shown('guest', false), shown('guest not-feed', false)], [true, true], 'Computer');
     eq([shown('', false), shown('not-feed', false), shown('not-feed', true)], [false, false, false]);
     ok(d.querySelector('[data-open=lang]') && d.getElementById('langChips'), 'Sprache fehlt in den Einstellungen');
-  } finally { b.className = classes; bar.hidden = barHidden; lang.hidden = langHidden; }
+  } finally { frame.style.width = ''; b.className = classes; bar.hidden = barHidden; lang.hidden = langHidden; }
 });
 
 test('Handy: Teil bearbeiten in einer Zeile, graue Fotofläche, kein „Ziehen“-Hinweis', () => {
@@ -2333,6 +2344,32 @@ test('Verlauf: jetziger Besitzer oben, Vorbesitzer vom neuesten zum ältesten, N
     w.history.replaceState(null, '', w.location.pathname + w.location.search + hash);
     W('showView')('feed');
   }
+});
+
+group('Startseite für Abgemeldete');
+test('Startseite: kommt beim Öffnen, lässt sich überspringen, danach Feed ohne Kopfzeile', () => {
+  const d = frame.contentDocument, w = frame.contentWindow, css = (n) => w.getComputedStyle(n);
+  ok(welcomeAtStart, 'Startseite kam beim Öffnen nicht');
+  ok(closedBySkip, 'Überspringen schließt nicht');
+  W('Cloud').closeWelcome(); // frühere Tests dürfen sie geöffnet haben
+  eq([css(d.querySelector('.top h1')).display, css(d.getElementById('guestActions')).display], ['none', 'none']);
+});
+test('Startseite: Hinzufügen, Nachrichten und Profil holen sie zurück, Anmelden führt wieder dahin', () => {
+  const d = frame.contentDocument, welcome = d.getElementById('welcome'), auth = d.getElementById('auth'), view = W('state').view;
+  try {
+    for (const name of ['add', 'messages', 'me']) {
+      W('showView')(name);
+      ok(!welcome.hidden && d.body.classList.contains('locked'), name);
+      eq(W('state').view, view);
+      d.getElementById('wlSkip').click();
+      eq([welcome.hidden, W('state').view], [true, 'feed'], name);
+    }
+    W('showView')('me');
+    d.getElementById('wlLogin').click();
+    eq([welcome.hidden, auth.hidden], [true, false]);
+    d.getElementById('authCancel').click();
+    eq([welcome.hidden, auth.hidden], [false, true]);
+  } finally { d.getElementById('wlSkip').click(); W('showView')(view); }
 });
 
 /* ---------- Lauf ---------- */

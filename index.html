@@ -52,6 +52,24 @@ try { var t = localStorage.getItem('jawnz-theme'); if (t === 'light' || t === 'd
     <button class="btn full" type="button" id="resetCancel">Abbrechen</button>
   </form>
 </dialog>
+<!-- Startseite für Abgemeldete am Handy: lässt sich überspringen -->
+<section class="welcome" id="welcome" hidden aria-label="Willkommen">
+  <div class="wl-top">
+    <label class="wl-lang">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>
+      <span id="wlLangName" data-no-i18n></span>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      <select id="wlLang" aria-label="Sprache" data-no-i18n></select>
+    </label>
+    <button class="wl-skip" type="button" id="wlSkip">Überspringen</button>
+  </div>
+  <div class="wl-pics" aria-hidden="true"><div class="wl-row"><i></i><i></i><i></i><i></i></div><div class="wl-row"><i></i><i></i><i></i><i></i></div></div>
+  <h2 class="wl-claim"><span>Zeig, was in</span><br><span>deinem Schrank hängt.</span></h2>
+  <button class="btn primary full" type="button" id="wlRegister">Bei JAWNZ registrieren</button>
+  <button class="btn full wl-login" type="button" id="wlLogin">Ich habe schon ein Konto</button>
+  <p class="wl-about"><span>Über JAWNZ:</span> <a href="hilfe.html#funktioniert">So funktioniert’s</a></p>
+  <p class="legal-links"><a href="#" data-legal="impressum">Impressum</a> · <a href="#" data-legal="datenschutz">Datenschutz</a> · <a href="#" data-legal="nutzung">AGB</a></p>
+</section>
 <div class="auth" id="auth" hidden>
   <form class="auth-card" id="authForm" autocomplete="on">
     <h1>JAWNZ</h1>

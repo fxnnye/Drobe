@@ -137,7 +137,10 @@ function shrinkOut(node, key) {
   };
 }
 function showView(name) {
-  if (isGuest() && !['feed', 'search'].includes(name)) { loginGate(GATE_TEXT[name] || 'diese Funktion'); return; }
+  if (isGuest() && !['feed', 'search'].includes(name)) { // am Handy kommt wieder die Startseite, am Computer die Nachfrage
+    if (matchMedia('(max-width: 700px)').matches) Cloud.showWelcome(); else loginGate(GATE_TEXT[name] || 'diese Funktion');
+    return;
+  }
   if (name === 'me') name = state.lastMe || 'closet';
   if (document.body.classList.contains('offline') && !['closet', 'outfits', 'builder', 'add'].includes(name)) name = 'closet'; // ohne Internet nur eigener Schrank und eigene Outfits
   const prev = state.view;

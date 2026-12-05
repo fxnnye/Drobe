@@ -302,10 +302,40 @@ const Cloud = (() => {
 
   // Anmeldefenster: aus der Gast-Ansicht heraus lässt es sich wieder schließen
   function showAuth(reg) {
+    if (!$('welcome').hidden) { fromWelcome = true; closeWelcome(); }
     setMode(!!reg);
     document.body.classList.add('locked');
     $('auth').hidden = false;
     $('authCancel').hidden = !document.body.classList.contains('guest');
+    $('authCancel').textContent = fromWelcome ? 'Zurück' : 'Abbrechen';
+  }
+  // Startseite für Abgemeldete (nur am Handy): kommt beim Öffnen und bei „Hinzufügen“, „Nachrichten“ und „Profil“
+  let fromWelcome = false, welcomeFilled = false;
+  const onPhone = () => matchMedia('(max-width: 700px)').matches;
+  function showWelcome() {
+    fromWelcome = false;
+    $('auth').hidden = true;
+    document.body.classList.add('locked', 'welcoming');
+    $('welcome').hidden = false;
+    window.scrollTo(0, 0);
+    fillWelcome();
+  }
+  function closeWelcome() {
+    $('welcome').hidden = true;
+    document.body.classList.remove('locked', 'welcoming');
+  }
+  // Die Kacheln zeigen öffentliche Teile; ein Bild kommt erst in die Kachel, wenn es wirklich geladen ist
+  async function fillWelcome() {
+    if (welcomeFilled) return;
+    welcomeFilled = true;
+    const urls = await Profile.welcomePics(8).catch(() => []);
+    if (!urls.length) { welcomeFilled = false; return; }
+    document.querySelectorAll('.wl-row i').forEach((tile, n) => {
+      const img = new Image();
+      img.alt = '';
+      img.onload = () => tile.replaceChildren(img);
+      img.src = urls[n % urls.length];
+    });
   }
   // Ohne Konto: Gäste nutzen Feed und Suche und sehen öffentliche Profile, Anmelden liegt oben rechts
   function enterGuest() {
@@ -315,6 +345,7 @@ const Cloud = (() => {
     $('guestActions').hidden = false;
     Profile.start();
     showView('feed'); // Gäste landen im Feed; Suche geht auch, Nachrichten und Profil verlangen die Anmeldung
+    if (onPhone() && !location.hash.startsWith('#/') && !linkBad) showWelcome(); // geteilte Links führen direkt zum Inhalt
     if (linkBad) { toast('Der Link ist abgelaufen oder schon benutzt. Registriere dich erneut oder melde dich an.'); showAuth(false); }
   }
 
@@ -417,7 +448,18 @@ const Cloud = (() => {
         err.textContent = /expired|invalid/i.test(String(ex && ex.message)) ? 'Der Code stimmt nicht oder ist abgelaufen. Fordere einen neuen an.' : authError(ex);
       } finally { $('resetSave').disabled = false; }
     };
-    $('authCancel').onclick = () => { $('auth').hidden = true; document.body.classList.remove('locked'); };
+    $('authCancel').onclick = () => { if (fromWelcome) return showWelcome(); $('auth').hidden = true; document.body.classList.remove('locked'); };
+    for (const [code, name] of Object.entries(LANGS)) $('wlLang').append(new Option(name, code));
+    $('wlLang').value = LANG;
+    $('wlLangName').textContent = LANGS[LANG];
+    $('wlLang').onchange = () => { if ($('wlLang').value !== LANG) setLang($('wlLang').value); };
+    $('wlSkip').onclick = () => {
+      closeWelcome();
+      if (location.hash.startsWith('#/')) location.hash = '';
+      showView('feed');
+    };
+    $('wlLogin').onclick = () => showAuth(false);
+    $('wlRegister').onclick = () => showAuth(true);
     $('guestLogin').onclick = () => showAuth(false);
     $('guestRegister').onclick = () => showAuth(true);
     $('authForm').onsubmit = async (e) => {
@@ -540,6 +582,7 @@ const Cloud = (() => {
     user = { id: u.id, name, email: u.email || '' };
     try { localStorage.setItem('jawnz-last-user', JSON.stringify(user)); } catch (e) { /* egal */ }
     $('auth').hidden = true;
+    closeWelcome();
     document.body.classList.remove('locked', 'guest');
     $('guestActions').hidden = true;
     $('accName').textContent = name;
@@ -607,5 +650,5 @@ const Cloud = (() => {
     if (!sb || !user || readPending()[kind + '/' + id]) return null;
     try { const res = await sb.storage.from('images').download(`${user.id}/${kind}-${id}`); return res.error ? null : res.data; } catch (e) { return null; }
   }
-  return { boot, queue, SCHEMA, url: SUPABASE_URL, fetchImage, client: () => sb, user: () => user, sync, showAuth, deleteAccount };
+  return { boot, queue, SCHEMA, url: SUPABASE_URL, fetchImage, client: () => sb, user: () => user, sync, showAuth, showWelcome, closeWelcome, deleteAccount };
 })();
