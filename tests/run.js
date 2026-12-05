@@ -2418,6 +2418,21 @@ test('Staff Pick: Kennzeichnung und Knopf stehen auf der Teil-Seite, die Outfit-
   } finally { w.removeEventListener('unhandledrejection', onErr); w.removeEventListener('error', onErr); w.location.hash = ''; await wait(); C.client = client; C.user = user; W('showView')(view); }
 });
 
+group('Tastatur');
+test('Handy: beim Schreiben verschwindet die untere Leiste, danach ist sie wieder da', async () => {
+  const w = frame.contentWindow, d = w.document, tabs = d.querySelector('.tabs'), shown = () => w.getComputedStyle(tabs).display !== 'none';
+  const text = d.createElement('input'), box = d.createElement('input'); box.type = 'checkbox';
+  d.body.append(text, box);
+  const wait = () => new Promise((r) => setTimeout(r, 150));
+  const fire = (n) => n.dispatchEvent(new w.FocusEvent('focusin', { bubbles: true }));
+  try {
+    ok(shown(), 'Leiste fehlt schon vorher');
+    fire(text); ok(!shown(), 'Leiste steht noch beim Schreiben');
+    text.dispatchEvent(new w.FocusEvent('focusout', { bubbles: true })); await wait(); ok(shown(), 'Leiste kommt nicht wieder');
+    fire(box); ok(shown(), 'Häkchen blendet die Leiste aus');
+  } finally { text.remove(); box.remove(); d.body.classList.remove('typing'); }
+});
+
 /* ---------- Lauf ---------- */
 (async () => {
   await ready;

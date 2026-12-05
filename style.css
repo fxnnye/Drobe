@@ -2000,3 +2000,6 @@ dialog.sheet #ordersList .member.order { padding: 14px 16px; }
 @keyframes wl-drift { from { transform: translateX(-24px); } to { transform: translateX(24px); } }
 @keyframes wl-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wl-row { animation: none; } }
+
+/* Beim Schreiben (Handy) bleibt die untere Leiste weg, sie stünde sonst über der Tastatur */
+@media (max-width: 700px) { body.typing .tabs, body.kb-open .tabs { display: none; } }
