@@ -82,6 +82,9 @@ const EMBED_MODEL = 'Xenova/clip-vit-base-patch32';
 let embedder = null;
 // Solange das Freistellen läuft (großes KI-Modell), werden die Bildmodelle weder geladen noch benutzt: am Handy würde der Speicher knapp
 let heavyBusy = 0;
+// Im Browser am Handy (nicht in der iPhone-App) reicht der Arbeitsspeicher nicht für beide KI-Modelle: die Seite wird dann
+// einfach beendet. Deshalb läuft dort beim Hochladen nur das Freistellen, nichts lädt von selbst das große Bildmodell.
+const phoneBrowser = () => matchMedia('(pointer: coarse)').matches && !window.webkit?.messageHandlers?.jawnzCut;
 const busyErr = () => new Error('Freistellen läuft, Bildmodell pausiert');
 async function loadEmbedder() {
   if (!embedder) {
@@ -232,7 +235,7 @@ async function describePhoto(blob) {
 // Öffentliche Teile ohne Vektor nach und nach berechnen (im Hintergrund, einmalig pro Teil)
 let embedBusy = false;
 async function backfillEmbeddings() {
-  if (embedBusy || !navigator.onLine || !Cloud.user()) return;
+  if (embedBusy || phoneBrowser() || !navigator.onLine || !Cloud.user()) return; // Vektoren fürs Handy rechnet später der Computer
   const todo = items.filter((i) => !i.emb && i.blob && visOf(i) !== 'private');
   if (!todo.length) return;
   embedBusy = true;

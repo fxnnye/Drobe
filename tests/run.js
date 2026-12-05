@@ -2372,6 +2372,52 @@ test('Startseite: Hinzufügen, Nachrichten und Profil holen sie zurück, Anmelde
   } finally { d.getElementById('wlSkip').click(); W('showView')(view); }
 });
 
+group('Hochladen am Handy');
+test('Handy-Browser: beim Hochladen lädt nur das Freistellen, nicht das große Bildmodell', async () => {
+  const w = frame.contentWindow, classify = w.classifyBlob, cut = w.removeBackground, mm = w.matchMedia;
+  let classified = 0;
+  w.classifyBlob = async () => { classified++; return ['Shirts', 1]; };
+  w.removeBackground = async (b) => b;
+  try {
+    for (const [coarse, want] of [[true, 0], [false, 1]]) {
+      classified = 0;
+      w.matchMedia = (q) => (q === '(pointer: coarse)' ? { matches: coarse } : mm.call(w, q));
+      eq(W('phoneBrowser')(), coarse);
+      const blob = await png(40, 40, (g) => { g.fillStyle = '#c00'; g.fillRect(5, 5, 30, 30); });
+      await W('addFiles')([new w.File([blob], 'teil.png', { type: 'image/png' })]);
+      await new Promise((r) => setTimeout(r, 400));
+      eq(classified, want, coarse ? 'Handy' : 'Computer');
+      eq(w.localStorage.getItem('jawnz-upload-step'), null, 'Merkzettel bleibt stehen');
+      W('endUpload')();
+    }
+  } finally { w.matchMedia = mm; w.classifyBlob = classify; w.removeBackground = cut; W('endUpload')(); }
+});
+test('Hochladen: ein mittendrin beendeter Schritt landet beim nächsten Start im Fehlerprotokoll', () => {
+  const w = frame.contentWindow, E = W('Errors'), report = E.report, got = [];
+  E.report = (m) => got.push(m);
+  try {
+    W('uploadStep')('Freistellen'); W('reportLostUpload')(); W('reportLostUpload')();
+    eq(got.length, 1); ok(/^Upload unterbrochen beim Freistellen/.test(got[0]), got[0]);
+  } finally { E.report = report; }
+});
+
+test('Staff Pick: Kennzeichnung und Knopf stehen auf der Teil-Seite, die Outfit-Seite lädt ohne Fehler', async () => {
+  const w = frame.contentWindow, d = w.document, C = W('Cloud'), client = C.client, user = C.user, view = W('state.view');
+  const rpc = { public_profile: { username: 'mara', items: [{ id: 'a', path: 'pa', name: 'Teil', category: 'Hosen', brand: 'Nike', size: 'M', vis: 'public' }], outfits: [{ id: 'o', path: 'po', name: 'Look', items: [] }], followers: 0 }, staff_pick_state: { picked: true, can: true } };
+  const chain = () => new Proxy(function () {}, { get: (x, k) => (k === 'then' ? (res) => res({ data: null, error: null }) : chain()), apply: () => chain() });
+  const sb = { rpc: async (n) => ({ data: rpc[n] || null, error: null }), from: () => chain(), storage: { from: () => ({ createSignedUrls: async (ps) => ({ data: ps.map((path) => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })) }) }) } };
+  const wait = () => new Promise((r) => setTimeout(r, 700)), errors = [];
+  const onErr = (e) => errors.push(String((e.reason && e.reason.message) || e.message));
+  w.addEventListener('unhandledrejection', onErr); w.addEventListener('error', onErr);
+  try {
+    C.client = () => sb; C.user = () => null;
+    w.location.hash = '#/i/mara/a'; await wait();
+    eq([d.querySelector('#publicView .pick-badge').hidden, d.querySelector('#publicView .pick-box').textContent], [false, 'Aus Staff Picks entfernen']);
+    w.location.hash = '#/o/mara/o'; await wait();
+    eq(errors, []);
+  } finally { w.removeEventListener('unhandledrejection', onErr); w.removeEventListener('error', onErr); w.location.hash = ''; await wait(); C.client = client; C.user = user; W('showView')(view); }
+});
+
 /* ---------- Lauf ---------- */
 (async () => {
   await ready;
