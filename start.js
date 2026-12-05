@@ -427,6 +427,22 @@ document.querySelectorAll('dialog').forEach((d) => {
     vv.addEventListener('resize', sync);
     vv.addEventListener('scroll', sync);
   }
+  // Solange in einem Textfeld geschrieben wird, verschwindet die untere Leiste. Die gemessene Tastaturhöhe reicht dafür nicht:
+  // iOS verschiebt beim Scrollen den sichtbaren Ausschnitt, dann stünde die Leiste manchmal mitten über der Tastatur.
+  const typesIn = (f) => !!f && (f.tagName === 'TEXTAREA' || f.isContentEditable
+    || (f.tagName === 'INPUT' && !/^(checkbox|radio|range|color|file|button|submit|reset|image)$/.test(f.type) && !f.readOnly));
+  const setTyping = (on) => document.body.classList.toggle('typing', on);
+  document.addEventListener('focusin', (e) => setTyping(typesIn(e.target)));
+  document.addEventListener('focusout', () => setTimeout(() => setTyping(typesIn(document.activeElement)), 80)); // beim Wechsel ins nächste Feld nicht aufblitzen
+  // Tastatur zu, das Feld bleibt aber aktiv (Android): Leiste wieder zeigen, sobald der Ausschnitt wieder wächst
+  if (window.visualViewport) {
+    let last = window.visualViewport.height;
+    window.visualViewport.addEventListener('resize', () => {
+      const h = window.visualViewport.height;
+      if (h - last > 120) setTyping(false); else if (last - h > 120) setTyping(typesIn(document.activeElement));
+      last = h;
+    });
+  }
   // iOS-App: solange im Chat geschrieben wird, hält iOS die Seite fest (sonst rutscht der Chat nach oben weg)
   const holdPage = (on) => { try { window.webkit.messageHandlers.jawnzPush.postMessage({ cmd: 'chatInput', on }); } catch (e) { /* nur in der iOS-App */ } };
   $('threadInput').addEventListener('focus', () => holdPage(true));
