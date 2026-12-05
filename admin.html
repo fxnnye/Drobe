@@ -8,62 +8,66 @@
 <title>JAWNZ Verwaltung</title>
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=2">
 <style>
-  :root { --bg: #f6f6f6; --surface: #fff; --text: #111; --muted: #767676; --line: #e2e2e2; --red: #e60023; --red-soft: #fdecee; --amber: #b45309; --amber-soft: #fef3c7; --gray: #efefef; --ok: #1a7f37; --backdrop: rgba(0,0,0,.45); }
+  /* Aussehen wie die Team-Seite (team.css) */
+  :root { --bg: #fff; --side: #f7f7f7; --surface: #fff; --text: #111; --muted: #767676; --line: #e8e8e8; --red: #e60023; --red-soft: #fdecee; --amber: #b45309; --amber-soft: #fef3c7; --gray: #efefef; --ok: #1a7f37; --backdrop: rgba(0,0,0,.45); }
   :root:not([data-theme="light"]) { color-scheme: light dark; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #121212; --surface: #1e1e1e; --text: #f1f1f1; --muted: #a3a3a3; --line: #333; --gray: #2a2a2a; --red-soft: #3a1a1f; --amber: #fbbf24; --amber-soft: #3a2e0f; --ok: #3fb950; }
+    :root:not([data-theme="light"]) { --bg: #121212; --side: #181818; --surface: #1e1e1e; --text: #f1f1f1; --muted: #a3a3a3; --line: #2e2e2e; --gray: #2a2a2a; --red-soft: #3a1a1f; --amber: #fbbf24; --amber-soft: #3a2e0f; --ok: #3fb950; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1040px; margin: 0 auto; padding: 16px; padding-bottom: 80px; }
-  header { display: flex; align-items: center; gap: 12px; margin: 8px 0 16px; flex-wrap: wrap; }
-  header h1 { font-size: 20px; margin: 0; flex: 1; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   .badge { font-size: 12px; background: var(--red); color: #fff; border-radius: 99px; padding: 2px 8px; vertical-align: middle; }
   .muted { color: var(--muted); }
   .small { font-size: 13px; }
-  button, .btn { font: inherit; border: 0; border-radius: 12px; padding: 10px 16px; min-height: 42px; background: var(--gray); color: var(--text); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; touch-action: manipulation; }
+  button, .btn { font: inherit; border: 0; border-radius: 10px; padding: 9px 16px; min-height: 40px; background: var(--gray); color: var(--text); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; touch-action: manipulation; }
   button:disabled { opacity: .45; cursor: not-allowed; }
   button.primary { background: var(--text); color: var(--bg); }
   button.danger { background: transparent; color: var(--red); box-shadow: inset 0 0 0 1.5px var(--red); }
   button.danger.solid { background: var(--red); color: #fff; box-shadow: none; }
   @media (hover: hover) { button:hover:not(:disabled), .btn:hover { filter: brightness(.93); } }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
-  .card.login { max-width: 380px; margin: 12vh auto 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  .login { max-width: 380px; margin: 12vh auto 0; padding: 0 20px; }
+  .login h1 { font-size: 22px; margin: 0 0 4px; }
+  .login .primary { width: 100%; }
   label { display: block; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
-  input, textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  input, textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
   textarea { resize: vertical; min-height: 96px; }
   .sect { margin-bottom: 28px; } .sect h3 { margin: 0 0 4px; font-size: 16px; }
-  select { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--card, transparent); color: inherit; }
-  .shell { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; align-items: start; }
-  .content { min-width: 0; }
-  .tabs { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; display: grid; gap: 18px; }
+  select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: inherit; }
+  .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
+  .side { background: var(--side); border-right: 1px solid var(--line); padding: 20px 12px; position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; min-width: 0; }
+  .brand { display: flex; align-items: baseline; gap: 6px; padding: 0 10px 18px; font-size: 17px; }
+  .brand b { color: var(--red); letter-spacing: .01em; }
+  .content { min-width: 0; max-width: 1040px; width: 100%; padding: 40px clamp(16px, 5vw, 64px) 80px; }
+  .tabs { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 14px; align-content: start; }
   .tabgroup { display: grid; gap: 2px; }
-  .tablabel { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 0 12px 4px; }
-  .tabs button { justify-content: flex-start; width: 100%; min-height: 38px; padding: 7px 12px; font-size: 14px; background: transparent; border-radius: 10px; }
+  .tablabel { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 0 10px 4px; }
+  .tabs button, .sidefoot button, .sidefoot a { text-decoration: none; color: var(--text); display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; font-size: 14px; background: transparent; border-radius: 8px; }
   .tabs button .badge { margin-left: auto; }
-  .tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
-  @media (hover: hover) { .tabs button:hover:not([aria-selected="true"]) { background: var(--gray); filter: none; } }
+  .tabs button[aria-selected="true"] { background: var(--gray); font-weight: 600; }
+  @media (hover: hover) { .tabs button:hover:not([aria-selected="true"]), .sidefoot button:hover, .sidefoot a:hover { background: var(--gray); filter: none; } }
+  .sidefoot { display: grid; gap: 2px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  .sidefoot a, #logout { color: var(--muted); }
+  #who { padding: 0 10px 6px; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
   #menuBtn { display: none; }
-  .pagehead { margin-bottom: 18px; }
-  .pagehead h2 { margin: 0; font-size: 24px; }
-  .pagehead p { margin: 2px 0 0; font-size: 14px; }
+  .pagehead { margin-bottom: 22px; }
+  .pagehead h2 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
   @media (max-width: 760px) {
     .shell { display: block; }
-    #menuBtn { display: flex; width: 100%; justify-content: flex-start; gap: 10px; position: sticky; top: 8px; z-index: 5; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.08); margin-bottom: 16px; }
-    #menuBtn .small { margin-left: auto; }
+    .side { top: 0; z-index: 5; height: auto; max-height: 100dvh; padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top)); border-right: 0; border-bottom: 1px solid var(--line); }
+    .brand { padding: 0 4px; align-items: center; }
+    #menuBtn { display: inline-flex; margin-left: auto; position: relative; }
     #menuBtn .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
-    .tabs { display: none; position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin: -8px 0 16px; gap: 12px; }
-    .tabs.open { display: grid; }
-    .tabs button { min-height: 44px; font-size: 15px; }
-    .pagehead h2 { display: none; }
-    header { gap: 8px; margin-bottom: 12px; }
-    header h1 { flex: 1 0 100%; }
-    #who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    header button, header .btn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+    .tabs, .sidefoot { display: none; }
+    .tabs.open { display: grid; padding-top: 12px; }
+    .tabs.open ~ .sidefoot { display: grid; }
+    .tabs button, .sidefoot button, .sidefoot a { min-height: 44px; font-size: 15px; }
+    .content { padding: 24px 16px 80px; }
+    .pagehead h2 { font-size: 22px; }
     .seg button { flex: 1 1 40%; }
   }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .seg { display: flex; flex-wrap: wrap; gap: 4px; background: var(--gray); border-radius: 12px; padding: 4px; margin-bottom: 16px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 2px; background: var(--gray); border-radius: 12px; padding: 3px; margin-bottom: 20px; }
   .seg button { flex: 1 0 auto; min-height: 36px; padding: 6px 12px; font-size: 14px; background: transparent; border-radius: 9px; white-space: nowrap; }
   .seg button[aria-selected="true"] { background: var(--surface); font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
   .seg .n { font-size: 12px; color: var(--muted); }
@@ -79,17 +83,17 @@
   .decide { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
   .stat b { display: block; font-size: 24px; }
-  button.stat { display: block; text-align: left; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 0; }
+  button.stat { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; text-align: left; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 0; }
   button.stat.hot b { color: var(--red); }
   button.stat span { display: block; }
   button.stat .go { font-size: 12px; margin-top: 4px; color: var(--muted); }
   @media (hover: hover) { button.stat:hover { border-color: var(--text); filter: none; } }
   .ov h3 { margin: 22px 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   .ov h3:first-child { margin-top: 0; }
-  button.user { background: none; padding: 0; min-height: 0; border-radius: 4px; font: inherit; font-weight: 700; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; display: inline; }
+  button.user { background: none; padding: 0; min-height: 0; border-radius: 4px; font: inherit; font-weight: 700; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; display: inline; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
   .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
   .toolbar .spacer { flex: 1; }
-  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; background: var(--bg); border-radius: 8px; padding: 8px; margin: 8px 0 0; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; background: var(--side); border-radius: 8px; padding: 8px; margin: 8px 0 0; }
   summary { cursor: pointer; margin-top: 8px; }
   .err { color: var(--red); min-height: 1.4em; }
   [hidden] { display: none !important; }
@@ -111,7 +115,7 @@
   .rep-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .rep-head .who { font-size: 18px; font-weight: 700; }
   .reason { font-size: 12px; font-weight: 600; border-radius: 8px; padding: 3px 8px; background: var(--red-soft); color: var(--red); }
-  .note { background: var(--bg); border-left: 3px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-top: 12px; white-space: pre-wrap; }
+  .note { background: var(--side); border-left: 3px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-top: 12px; white-space: pre-wrap; }
   .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 16px; margin-top: 12px; }
   .facts div { font-size: 13px; }
   .facts span { display: block; color: var(--muted); font-size: 12px; }
@@ -133,7 +137,7 @@
   .content-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
   /* Dialog */
-  dialog { border: 0; border-radius: 20px; padding: 0; width: min(520px, calc(100vw - 32px)); background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+  dialog { border: 0; border-radius: 18px; padding: 0; width: min(520px, calc(100vw - 32px)); background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
   dialog::backdrop { background: var(--backdrop); }
   .dlg-in { padding: 20px; }
   .dlg-in h2 { margin: 0 0 8px; font-size: 18px; }
@@ -143,7 +147,7 @@
   .dlg-btns button { flex: 1 1 140px; }
   .check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--text); margin: 12px 0 0; }
   .check input { width: auto; margin: 3px 0 0; }
-  .thread { max-height: 260px; overflow-y: auto; display: grid; gap: 6px; margin: 12px 0; padding: 8px; background: var(--bg); border-radius: 12px; }
+  .thread { max-height: 260px; overflow-y: auto; display: grid; gap: 6px; margin: 12px 0; padding: 8px; background: var(--side); border-radius: 12px; }
   .msg { max-width: 85%; padding: 8px 12px; border-radius: 14px; background: var(--gray); white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.me { justify-self: end; background: var(--text); color: var(--bg); }
   .msg small { display: block; opacity: .65; font-size: 11px; margin-top: 2px; }
@@ -154,29 +158,24 @@
 </style>
 </head>
 <body>
-<main>
-  <!-- Anmeldung -->
-  <section id="loginView" class="card login" hidden>
-    <h1 style="font-size:20px;margin:0 0 4px">JAWNZ Verwaltung</h1>
+<!-- Anmeldung -->
+  <section id="loginView" class="login" hidden>
+    <h1>JAWNZ Verwaltung</h1>
     <p class="muted small" style="margin:0 0 16px">Eigene Anmeldung für Admins und Helfer, getrennt von der App.</p>
     <form id="loginForm">
       <label>E-Mail <input id="email" type="email" autocomplete="username" required></label>
       <label>Passwort <input id="pass" type="password" autocomplete="current-password" required></label>
-      <button class="primary" id="loginBtn" type="submit" style="width:100%">Anmelden</button>
+      <button class="primary" id="loginBtn" type="submit">Anmelden</button>
       <p class="err" id="loginErr" role="alert"></p>
     </form>
   </section>
 
   <!-- Verwaltung -->
-  <section id="adminView" hidden>
-    <header>
-      <h1>JAWNZ Verwaltung</h1>
-      <span class="muted small" id="who"></span>
-      <a class="btn" href="./">Zur App</a>
-      <button id="logout" type="button">Abmelden</button>
-    </header>
-    <div class="shell">
-    <button type="button" id="menuBtn" aria-expanded="false" aria-controls="nav"><span aria-hidden="true">☰</span><b id="menuLabel">Übersicht</b><span class="dot" id="menuDot" hidden></span><span class="muted small">Menü</span></button>
+  <div id="adminView" class="shell" hidden>
+    <aside class="side">
+    <div class="brand"><b>JAWNZ</b> <span>Verwaltung</span>
+      <button type="button" id="menuBtn" aria-expanded="false" aria-controls="nav">Menü<span class="dot" id="menuDot" hidden></span><b id="menuLabel" hidden></b></button>
+    </div>
     <nav class="tabs" id="nav" role="tablist">
       <div class="tabgroup" data-admin><button role="tab" data-tab="overview" aria-selected="true">Übersicht</button></div>
       <div class="tabgroup" data-admin><span class="tablabel">Prüfen</span>
@@ -195,8 +194,15 @@
         <button role="tab" data-tab="errors" aria-selected="false">Fehlerprotokoll</button>
         <button role="tab" data-tab="log" aria-selected="false">Protokoll</button></div>
     </nav>
-    <div class="content">
-    <div class="pagehead"><h2 id="pageTitle">Übersicht</h2><p class="muted" id="pageHint"></p></div>
+    <div class="sidefoot">
+      <div id="who"></div>
+      <a href="team.html" id="teamLink" hidden>Team</a>
+      <a href="./">Zur App</a>
+      <button id="logout" type="button">Abmelden</button>
+    </div>
+    </aside>
+    <main class="content">
+    <div class="pagehead"><h2 id="pageTitle">Übersicht</h2><p class="muted" id="pageHint" hidden></p></div>
     <div id="overview"></div>
     <div id="reports" hidden></div>
     <div id="legit" hidden></div>
@@ -208,10 +214,8 @@
     <div id="errors" hidden></div>
     <div id="log" hidden></div>
     <div id="picks" hidden></div>
-    </div>
-    </div>
-  </section>
-</main>
+    </main>
+  </div>
 
 <dialog id="dlg"><div class="dlg-in"><h2 id="dlgTitle"></h2><div id="dlgBody"></div><div class="dlg-btns" id="dlgBtns"></div></div></dialog>
 <div id="toast" role="status" hidden></div>
@@ -475,6 +479,11 @@
       if (!a.error && a.data === true) role = 'admin';
       else { const m = await sb.rpc('has_role', { p_role: 'moderator' }); if (!m.error && m.data === true) role = 'moderator'; }
     } catch (e) { /* offline */ }
+    // Team-Seite: die Datenbank sagt, wer dazugehört (fehlt Migration 0071, bleibt der Verweis verborgen)
+    let team = false;
+    try { const t = await sb.rpc('is_team'); team = !t.error && t.data === true; } catch (e) { /* offline */ }
+    $('teamLink').hidden = !team;
+    if (!role && team) { location.replace('team.html'); return; }
     if (!role) {
       await sb.auth.signOut();
       show('login');

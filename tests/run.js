@@ -681,6 +681,44 @@ test('jede $("id") im Code gibt es in index.html', async () => {
   }
   eq([...new Set(missing)], []);
 });
+test('Team-Seite: alle Dateien da, jede $("id") aus team.js steht in team.html, nicht für Suchmaschinen', async () => {
+  const html = await text('team.html');
+  let js = '';
+  for (const x of html.matchAll(/src="(team[a-z-]*\.js)"/g)) js += await text(x[1]);
+  for (const x of html.matchAll(/(?:src|href)="([a-z/-]+\.(?:js|css))"/g)) ok((await fetch('../' + x[1])).ok, x[1] + ' fehlt');
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((x) => x[1]));
+  eq([...js.matchAll(/(?:\$|getElementById)\('([A-Za-z0-9_-]+)'\)/g)].map((x) => x[1]).filter((i) => !ids.has(i)), []);
+  ok(/name="robots" content="noindex/.test(html), 'noindex fehlt');
+});
+test('Team-Chat: Reaktionen in Seite und Datenbank gleich, live nur über die Nachrichtentabelle', async () => {
+  const js = await text('team-chat.js'), sql = await text('supabase/migrations/0073_team_chat_ideen.sql');
+  eq([.../p_emoji not in \(([^)]*)\)/.exec(sql)[1].matchAll(/'([^']+)'/g)].map((x) => x[1]), [.../const EMOJI = \[(.*)\];/.exec(js)[1].matchAll(/'([^']+)'/g)].map((x) => x[1]));
+  eq([...sql.matchAll(/add table public\.([a-z_]+)/g)].map((x) => x[1]), ['team_message']);
+  ok(!/delete from public\.team_message/.test(sql), 'Nachrichten dürfen nie entfernt werden (Live-Löschungen umgehen die Leserechte)');
+});
+test('Team-Seiten: Blockarten in Seite und Datenbank gleich, Bilder privat, nichts wird endgültig gelöscht', async () => {
+  const js = await text('team-pages.js'), sql = await text('supabase/migrations/0074_team_seiten.sql');
+  const inSql = [.../check \(kind in \(([^)]*)\)/.exec(sql)[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]).sort();
+  eq([.../const KINDS = \[([\s\S]*?)\]\];/.exec(js)[1].matchAll(/(?:^|\[)'([a-z]+)', '/g)].map((x) => x[1]).sort(), inSql);
+  ok(/values \('team', 'team', false,/.test(sql), 'Der Bilderspeicher muss privat sein');
+  ok(!/getPublicUrl/.test(js), 'Team-Bilder nur über kurzlebige Adressen');
+  ok(!/delete from public\.team_(page|block)/.test(sql), 'Löschen heißt Archivieren');
+});
+test('Team-Übersicht und Suche: liest nur, sucht nur in Team-Tabellen, Platzhalter wörtlich', async () => {
+  const js = await text('team-home.js'), html = await text('team.html');
+  ok(html.includes('src="team-home.js"'), 'team-home.js nicht eingebunden');
+  ok(!/\.(rpc|insert|update|upsert|delete)\(/.test(js), 'Die Übersicht darf nichts ändern');
+  eq([...js.matchAll(/(?:from|hit)\('([a-z_]+)'/g)].map((x) => x[1]).filter((t) => !t.startsWith('team_')), []);
+  const escape = eval(/const pattern = (\(q\) => .*?);\n/.exec(js)[1]);
+  eq(escape('100%_a\\b'), '%100\\%\\_a\\\\b%');
+});
+test('Team-Farben: Seite, Stylesheet und Datenbank kennen dieselben', async () => {
+  const js = await text('team.js'), css = await text('team.css'), sql = await text('supabase/migrations/0071_team_fundament.sql');
+  const inJs = [.../const COLORS = \[(.*)\];/.exec(js)[1].matchAll(/\['([a-z]+)'/g)].map((x) => x[1]).sort();
+  const inSql = [.../check \(color in \(([^)]*)\)/.exec(sql)[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]).sort();
+  eq(inSql, inJs);
+  eq(inJs.filter((c) => !css.includes('[data-color="' + c + '"]') || !css.includes('--c-' + c + ':')), []);
+});
 test('App startet ohne Fehler im Gastmodus', () => { ok(frame.contentWindow.document.body.classList.contains('guest'), 'Gastansicht fehlt'); });
 
 test('Chat am Handy: bei offener Tastatur endet die Unterhaltung darüber, iOS hält die Seite fest', async () => {
@@ -848,7 +886,7 @@ const rpc = async (name, args = {}) => {
 const denied = (r) => r.status === 401 || r.status === 403 || r.status === 404 || (r.body && (r.body.code === '42501' || r.body.code === 'PGRST202'));
 for (const [fn, args] of [
   ['my_threads', {}], ['my_follows', {}], ['my_followers', {}], ['my_username', {}], ['my_saves', {}], ['my_save_ids', {}], ['my_blocks', {}], ['my_interests', {}],
-  ['is_admin', {}], ['has_role', { p_role: 'admin' }], ['protected_from_me', { p_user: 'x' }], ['admin_set_flex', { p_username: 'fxnnye', p_kind: 'item', p_id: 'x' }], ['admin_remove_flex', { p_entry: '00000000-0000-0000-0000-000000000000' }], ['answer_offer', { p_offer: '00000000-0000-0000-0000-000000000000', p_action: 'accept' }], ['admin_reports', {}], ['admin_errors', {}], ['admin_overview', {}], ['admin_members', {}], ['admin_set_ban', { p_username: 'x', p_ban: true }], ['admin_member_content', { p_username: 'x' }], ['admin_remove_content', { p_username: 'x', p_kind: 'items', p_id: 'x' }], ['admin_log_list', {}], ['admin_send_message', { p_username: 'x', p_text: 'x' }], ['admin_thread', { p_username: 'x' }], ['admin_member_id', { p_username: 'x' }], ['admin_delete_account', { p_username: 'x' }], ['admin_reports_for', { p_username: 'x' }], ['admin_legit_clear', { p_report: '00000000-0000-0000-0000-000000000000' }], ['admin_legit_clear_item', { p_username: 'x', p_id: 'x' }], ['admin_legit_list', {}], ['admin_legit_votes', { p_username: 'x', p_id: 'x' }], ['admin_legit_fake', { p_username: 'x', p_id: 'x' }], ['admin_listings', {}], ['admin_orders', {}], ['admin_open_transfers', {}], ['admin_order_chat', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_force_receipt', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_undo_sale', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_reviews', {}], ['admin_review_delete', { p_id: '00000000-0000-0000-0000-000000000000' }], ['admin_hidden_list', {}], ['admin_set_hidden', { p_username: 'x', p_kind: 'items', p_id: 'x', p_hidden: true }], ['admin_banned_list', {}], ['admin_flex_list', {}], ['admin_roles_list', {}], ['admin_set_role', { p_username: 'x', p_role: 'admin', p_grant: true }], ['delete_my_account', {}], ['my_profile_text', {}],
+  ['is_admin', {}], ['has_role', { p_role: 'admin' }], ['protected_from_me', { p_user: 'x' }], ['is_team', {}], ['team_enter', {}], ['team_page_create', { p_title: 'x' }], ['team_page_update', { p_id: '00000000-0000-0000-0000-000000000000', p_patch: {}, p_base: {} }], ['team_page_archive', { p_id: '00000000-0000-0000-0000-000000000000', p_archived: true }], ['team_block_add', { p_page: '00000000-0000-0000-0000-000000000000', p_kind: 'text' }], ['team_block_update', { p_id: '00000000-0000-0000-0000-000000000000', p_patch: {}, p_base: {} }], ['team_block_done', { p_id: '00000000-0000-0000-0000-000000000000', p_done: true }], ['team_block_move', { p_id: '00000000-0000-0000-0000-000000000000', p_step: 1 }], ['team_block_archive', { p_id: '00000000-0000-0000-0000-000000000000', p_archived: true }], ['team_channel_add', { p_name: 'x' }], ['team_folder_add', { p_name: 'x' }], ['team_message_send', { p_channel: '00000000-0000-0000-0000-000000000000', p_body: 'x' }], ['team_message_edit', { p_id: '00000000-0000-0000-0000-000000000000', p_body: 'x', p_base: 'x' }], ['team_message_delete', { p_id: '00000000-0000-0000-0000-000000000000' }], ['team_message_react', { p_id: '00000000-0000-0000-0000-000000000000', p_emoji: '👍' }], ['team_message_pin', { p_id: '00000000-0000-0000-0000-000000000000', p_pinned: true }], ['team_message_to_task', { p_id: '00000000-0000-0000-0000-000000000000' }], ['team_message_to_idea', { p_id: '00000000-0000-0000-0000-000000000000' }], ['team_idea_create', { p_title: 'x' }], ['team_idea_update', { p_id: '00000000-0000-0000-0000-000000000000', p_patch: {}, p_base: {} }], ['team_idea_archive', { p_id: '00000000-0000-0000-0000-000000000000', p_archived: true }], ['team_category_add', { p_name: 'x' }], ['team_task_create', { p_title: 'x' }], ['team_task_update', { p_id: '00000000-0000-0000-0000-000000000000', p_patch: {}, p_base: {} }], ['team_task_move', { p_id: '00000000-0000-0000-0000-000000000000', p_from: 'offen', p_to: 'offen' }], ['team_task_archive', { p_id: '00000000-0000-0000-0000-000000000000', p_archived: true }], ['team_check_add', { p_task: '00000000-0000-0000-0000-000000000000', p_body: 'x' }], ['team_check_set', { p_id: '00000000-0000-0000-0000-000000000000', p_done: true }], ['team_check_edit', { p_id: '00000000-0000-0000-0000-000000000000', p_body: 'x', p_base: 'x' }], ['team_check_remove', { p_id: '00000000-0000-0000-0000-000000000000' }], ['team_comment_add', { p_task: '00000000-0000-0000-0000-000000000000', p_body: 'x' }], ['team_comment_edit', { p_id: '00000000-0000-0000-0000-000000000000', p_body: 'x', p_base: 'x' }], ['team_comment_remove', { p_id: '00000000-0000-0000-0000-000000000000' }], ['team_set_color', { p_color: 'blau' }], ['team_set_access', { p_username: 'x', p_access: true }], ['admin_set_flex', { p_username: 'fxnnye', p_kind: 'item', p_id: 'x' }], ['admin_remove_flex', { p_entry: '00000000-0000-0000-0000-000000000000' }], ['answer_offer', { p_offer: '00000000-0000-0000-0000-000000000000', p_action: 'accept' }], ['admin_reports', {}], ['admin_errors', {}], ['admin_overview', {}], ['admin_members', {}], ['admin_set_ban', { p_username: 'x', p_ban: true }], ['admin_member_content', { p_username: 'x' }], ['admin_remove_content', { p_username: 'x', p_kind: 'items', p_id: 'x' }], ['admin_log_list', {}], ['admin_send_message', { p_username: 'x', p_text: 'x' }], ['admin_thread', { p_username: 'x' }], ['admin_member_id', { p_username: 'x' }], ['admin_delete_account', { p_username: 'x' }], ['admin_reports_for', { p_username: 'x' }], ['admin_legit_clear', { p_report: '00000000-0000-0000-0000-000000000000' }], ['admin_legit_clear_item', { p_username: 'x', p_id: 'x' }], ['admin_legit_list', {}], ['admin_legit_votes', { p_username: 'x', p_id: 'x' }], ['admin_legit_fake', { p_username: 'x', p_id: 'x' }], ['admin_listings', {}], ['admin_orders', {}], ['admin_open_transfers', {}], ['admin_order_chat', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_force_receipt', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_undo_sale', { p_offer: '00000000-0000-0000-0000-000000000000' }], ['admin_reviews', {}], ['admin_review_delete', { p_id: '00000000-0000-0000-0000-000000000000' }], ['admin_hidden_list', {}], ['admin_set_hidden', { p_username: 'x', p_kind: 'items', p_id: 'x', p_hidden: true }], ['admin_banned_list', {}], ['admin_flex_list', {}], ['admin_roles_list', {}], ['admin_set_role', { p_username: 'x', p_role: 'admin', p_grant: true }], ['delete_my_account', {}], ['my_profile_text', {}],
   ['update_my_profile', { p_bio: 'x', p_city: 'y' }], ['toggle_follow', { p_username: 'fxnnye' }], ['toggle_save', { p_username: 'fxnnye', p_item: 'x' }],
   ['open_direct_chat', { p_username: 'fxnnye' }], ['send_counter_offer', { p_thread: '00000000-0000-0000-0000-000000000000', p_amount: 1 }],
   ['send_interest', { p_to: 'fxnnye', p_kind: 'interest', p_record_id: 'x' }], ['report_user', { p_username: 'fxnnye', p_reason: 'spam' }],
@@ -860,7 +898,7 @@ for (const [fn, args] of [
 
 test('Tabellen sind direkt nicht lesbar', async () => {
   const { url, key } = await api();
-  for (const t of ['item_comment', 'records', 'items', 'outfits', 'profiles', 'interests', 'replies', 'thread', 'message', 'offer', 'offer_item', 'flex_week', 'flex_entry', 'reports', 'follows', 'saves', 'blocks', 'admins', 'client_errors']) {
+  for (const t of ['item_comment', 'records', 'items', 'outfits', 'profiles', 'interests', 'replies', 'thread', 'message', 'offer', 'offer_item', 'flex_week', 'flex_entry', 'reports', 'follows', 'saves', 'blocks', 'admins', 'client_errors', 'team_person', 'team_activity', 'team_category', 'team_task', 'team_check', 'team_comment', 'team_channel', 'team_message', 'team_folder', 'team_idea', 'team_page', 'team_block']) {
     const r = await fetch(url + '/rest/v1/' + t + '?select=*&limit=1', { headers: { apikey: key } });
     const b = await r.json().catch(() => null);
     ok(r.status >= 400 || (Array.isArray(b) && b.length === 0), t + ' liefert Daten ohne Anmeldung');
