@@ -173,16 +173,24 @@ async function startUpload(f) {
   if (!upDlg.open) upDlg.show(); // steht als Bearbeitungsbereich direkt auf der Hinzufügen-Seite
   upDlg.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
-// Art erkennen, dann den Hintergrund entfernen. Im Browser am Handy nacheinander, sonst wird der Speicher knapp.
+// Art erkennen und den Hintergrund entfernen. Im Browser am Handy nur freistellen, die Kategorie wählt man dort selbst.
 async function prepareCover(u) {
-  const guess = autoCategory(u, u.orig);
-  if (matchMedia('(pointer: coarse)').matches && !window.webkit?.messageHandlers?.jawnzCut) {
-    u.busy = true; u.status = 'Hintergrund wird entfernt …';
-    await guess;
-    u.busy = false;
-  }
-  if (upCur === u) await doRemoveBg(ctxUp);
+  if (!phoneBrowser()) autoCategory(u, u.orig);
+  await doRemoveBg(ctxUp);
 }
+// Merkzettel für den laufenden Schritt: Wird die Seite mittendrin beendet, steht das beim nächsten Start im Fehlerprotokoll
+const STEP_KEY = 'jawnz-upload-step';
+function uploadStep(name) {
+  try { if (name) localStorage.setItem(STEP_KEY, name); else localStorage.removeItem(STEP_KEY); } catch (e) { /* ohne Speicher kein Merkzettel */ }
+}
+function reportLostUpload() {
+  let name = null;
+  try { name = localStorage.getItem(STEP_KEY); } catch (e) { return; }
+  if (!name) return;
+  uploadStep(null);
+  Errors.report('Upload unterbrochen beim ' + name + (matchMedia('(pointer: coarse)').matches ? ' (Handy)' : ' (Computer)'));
+}
+reportLostUpload();
 // Teil ist gespeichert oder verworfen: alles zurücksetzen
 function endUpload() {
   if (!upCur) return;
@@ -775,6 +783,7 @@ async function doRemoveBg(c = activeCtx) {
   u.busy = true; u.failed = false;
   u.status = window.webkit?.messageHandlers?.jawnzCut ? 'Hintergrund wird entfernt …' : 'KI-Modell wird geladen … (einmalig, kann etwas dauern)';
   c.refresh();
+  uploadStep('Freistellen');
   try {
     await ensureFull(u);
     const cut = await removeBackground(u.orig, (phase, frac) => {
@@ -791,6 +800,7 @@ async function doRemoveBg(c = activeCtx) {
     u.failed = true;
     toast(u.cleared ? 'Hintergrund konnte nicht entfernt werden' : 'Hintergrund nicht erkannt. Versuch es mit Internet nochmal oder nimm ein Foto vor ruhigem Hintergrund');
   }
+  uploadStep(null);
   u.busy = false; u.status = null;
   if (c.cur() === u) c.refresh();
 }
@@ -817,6 +827,7 @@ $('upAdd').addEventListener('click', async () => {
   const det = upItemDetails();
   if (!det) return;
   u.saving = true; refreshUpload();
+  uploadStep('Speichern');
   try {
     const res = await upResult(u);
     // Erst jetzt, nach dem Freistellen, platzsparend umwandeln
@@ -835,12 +846,14 @@ $('upAdd').addEventListener('click', async () => {
     if (!rec.color) applyColor(rec, await detectColor(rec.blob)); // von Hand gewählte Farbe hat Vorrang
     await dbPut(coll.store, rec);
     coll.list.push(rec);
+    uploadStep(null);
     endUpload();
     toast('Teil hinzugefügt');
     leaveAddPage();
   } catch (e) {
     console.error(e);
     toast('Das Speichern hat nicht geklappt');
+    uploadStep(null);
     u.saving = false;
     if (upCur === u) refreshUpload();
   }

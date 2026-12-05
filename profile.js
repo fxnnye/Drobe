@@ -372,35 +372,6 @@ const Profile = (() => {
     page.append(photo, info);
     box.append(page);
 
-    // Staff Pick: Kennzeichnung für alle; Admins und Moderatoren können das Teil auswählen oder wieder entfernen
-    if (it.vis !== 'private') (async () => {
-      const sb = Cloud.client();
-      if (!sb) return;
-      let st;
-      try { const r = await sb.rpc('staff_pick_state', { p_username: data.username, p_id: id }); if (r.error) return; st = r.data; } catch (e) { return; }
-      if (!st || !same()) return;
-      const pickBox = info.querySelector('.pick-box');
-      const paint = () => {
-        pickBadge.hidden = !st.picked;
-        if (!pickBox || !st.can) return;
-        pickBox.hidden = false;
-        pickBox.replaceChildren();
-        const b = el('button', 'btn full', st.picked ? 'Aus Staff Picks entfernen' : 'Zu Staff Picks hinzufügen');
-        b.type = 'button';
-        b.onclick = async () => {
-          b.disabled = true;
-          try {
-            const r = await sb.rpc('staff_pick_set', { p_username: data.username, p_id: id, p_on: !st.picked });
-            if (r.error) throw r.error;
-            st = { ...st, picked: !st.picked };
-            document.dispatchEvent(new Event('picks-changed')); // Feed beim nächsten Mal neu laden
-          } catch (e) { toast(e.message || 'Das hat nicht geklappt.'); }
-          paint();
-        };
-        pickBox.append(b);
-      };
-      paint();
-    })();
   }
 
   // Outfit eines anderen als Vorlage: für jedes Teil das passende aus dem eigenen Schrank (gleiche Kategorie, am liebsten gleiche Marke und gleicher Name)
@@ -605,6 +576,35 @@ const Profile = (() => {
     info.append(commentsBox(data.username, id, comment)); // ganz unten, nach „Melden“ (das gehört zum Teil)
     page.append(photo, info);
     box.append(page);
+    // Staff Pick: Kennzeichnung für alle; Admins und Moderatoren können das Teil auswählen oder wieder entfernen
+    if (it.vis !== 'private') (async () => {
+      const sb = Cloud.client();
+      if (!sb) return;
+      let st;
+      try { const r = await sb.rpc('staff_pick_state', { p_username: data.username, p_id: id }); if (r.error) return; st = r.data; } catch (e) { return; }
+      if (!st || !same()) return;
+      const pickBox = info.querySelector('.pick-box');
+      const paint = () => {
+        pickBadge.hidden = !st.picked;
+        if (!pickBox || !st.can) return;
+        pickBox.hidden = false;
+        pickBox.replaceChildren();
+        const b = el('button', 'btn full', st.picked ? 'Aus Staff Picks entfernen' : 'Zu Staff Picks hinzufügen');
+        b.type = 'button';
+        b.onclick = async () => {
+          b.disabled = true;
+          try {
+            const r = await sb.rpc('staff_pick_set', { p_username: data.username, p_id: id, p_on: !st.picked });
+            if (r.error) throw r.error;
+            st = { ...st, picked: !st.picked };
+            document.dispatchEvent(new Event('picks-changed')); // Feed beim nächsten Mal neu laden
+          } catch (e) { toast(e.message || 'Das hat nicht geklappt.'); }
+          paint();
+        };
+        pickBox.append(b);
+      };
+      paint();
+    })();
     extraUrls(sb, it.path).then((more) => { if (more.length && same() && photo.isConnected) photoGallery(photo, more, it.name); });
 
     const more = data.items.filter((x) => x.id !== id).slice(0, 6);
